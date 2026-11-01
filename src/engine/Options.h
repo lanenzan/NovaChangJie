@@ -44,6 +44,7 @@ struct Options {
     size_t sentenceBeamPerWord = 16;  // ... of which at most this many end in the same word.
     size_t sentenceAlternatives = 16; // Whole sentences re-ranked by the neural model.
     size_t sentenceFirstChars = 32;   // Most likely first characters searched for words.
+    double cantonesePenalty = 5.0;    // 冇 with no other Cantonese character in the sentence (tuned with ncj-eval --canto).
 };
 
 }  // namespace nova

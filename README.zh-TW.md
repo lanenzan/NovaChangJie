@@ -43,7 +43,7 @@
 
 ## 安裝
 
-1. 下載並執行 `NovaChangJie-0.9.2-x64.msi`。
+1. 下載並執行 `NovaChangJie-0.9.3-x64.msi`。
 2. 按 Win+空白鍵切換到**星倉頡**或**星速成**。
 
 設定程式在開始功能表的「NovaChangJie Settings」。如要解除安裝，請到「設定 → 應用程式」。

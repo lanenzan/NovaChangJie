@@ -52,7 +52,7 @@ NovaChangJie is an independent project and is not affiliated with Microsoft.
 
 ## Installing
 
-1. Download `NovaChangJie-0.9.2-x64.msi` and run it.
+1. Download `NovaChangJie-0.9.3-x64.msi` and run it.
 2. Switch to **NovaChangJie** or **Nova Quick** with Win+Space.
 
 Settings are in the Start menu under *NovaChangJie Settings*. To uninstall,

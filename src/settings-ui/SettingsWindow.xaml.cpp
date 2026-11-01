@@ -16,7 +16,7 @@ using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
 
 #ifndef NOVA_VERSION
-#define NOVA_VERSION L"0.9.2"
+#define NOVA_VERSION L"0.9.3"
 #endif
 
 namespace winrt::NovaSettings::implementation {

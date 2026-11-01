@@ -4,7 +4,7 @@
 //
 //   ncj-eval --dict nova.dict --text heldout.txt [--quick] [--cj3]
 //            [--unigram] [--neural] [--limit N] [--show N] [--dump alternatives.tsv]
-//            [--beam N] [--alts N] [--first N] [--per-word N]
+//            [--beam N] [--alts N] [--first N] [--per-word N] [--canto P]
 //
 // --neural re-ranks with the running NovaChangJieLM helper (Windows only).
 // --dump writes "truth<TAB>text<TAB>score..." with the engine's best few
@@ -31,7 +31,7 @@ namespace {
 int Usage() {
     std::cerr << "usage: ncj-eval --dict <nova.dict> --text <phrases.txt> [--quick] [--cj3]\n"
                  "                [--unigram] [--neural] [--limit <n>] [--show <n>] [--dump <file>]\n"
-                 "                [--beam <n>] [--alts <n>] [--first <n>] [--per-word <n>]\n";
+                 "                [--beam <n>] [--alts <n>] [--first <n>] [--per-word <n>] [--canto <p>]\n";
     return 2;
 }
 
@@ -54,6 +54,7 @@ KeyInput SpaceKey() {
 int main(int argc, char** argv) {
     std::string dictPath, textPath, dumpPath;
     bool quick = false, cj3 = false, unigram = false, neural = false;
+    double canto = -1;
     size_t limit = SIZE_MAX, show = 0, beam = 0, alts = 0, first = 0, perWord = 0;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -71,6 +72,7 @@ int main(int argc, char** argv) {
         else if (arg == "--alts") alts = std::strtoul(value().c_str(), nullptr, 10);
         else if (arg == "--first") first = std::strtoul(value().c_str(), nullptr, 10);
         else if (arg == "--per-word") perWord = std::strtoul(value().c_str(), nullptr, 10);
+        else if (arg == "--canto") canto = std::strtod(value().c_str(), nullptr);
         else return Usage();
     }
     if (dictPath.empty() || textPath.empty()) return Usage();
@@ -101,6 +103,7 @@ int main(int argc, char** argv) {
     if (alts) o.sentenceAlternatives = alts;
     if (first) o.sentenceFirstChars = first;
     if (perWord) o.sentenceBeamPerWord = perWord;
+    if (canto >= 0) o.cantonesePenalty = canto;
     Engine engine;
     engine.SetDictionary(&dict);
     engine.SetUserModel(&user);

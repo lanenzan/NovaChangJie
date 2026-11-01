@@ -27,6 +27,25 @@ constexpr double kLearnedBonus = 3.0;  // Recently used words win close calls.
 constexpr double kLearnedPairBonus = 3.0;  // So do word pairs the user has typed.
 constexpr double kNeuralWeight = 0.75;  // Neural log-probability added to the lattice score (tuned with ncj-eval).
 
+// Hard-coded rule: Cantonese characters that share a code with a common
+// written-Chinese character (冇 / 有). The word pair model learns from a lot
+// of Cantonese text, so 冇 wins in 有可能 / 有需要 even in written Chinese.
+// Each one is penalised unless the sentence also has a character only
+// written in Cantonese (佢冇嚟, 你冇嘢).
+constexpr std::u16string_view kCantoneseRivals = u"冇";
+constexpr std::u16string_view kCantoneseContext =
+    u"嘅咗喺唔佢嘢啲嚟乜咩噉搵冚嗰啱嘥㗎啩嘞喎囉吖諗畀攞嚿冧啫";
+
+// How many rival characters `text` has, or 0 when it reads as Cantonese.
+size_t LoneCantoneseRivals(std::u16string_view text) {
+    size_t rivals = 0;
+    for (char16_t c : text) {
+        if (kCantoneseContext.find(c) != std::u16string_view::npos) return 0;
+        if (kCantoneseRivals.find(c) != std::u16string_view::npos) ++rivals;
+    }
+    return rivals;
+}
+
 // Decodes the code point at `i` (advancing it); 0 at the end.
 char32_t NextCodePoint(std::u16string_view s, size_t& i) {
     if (i >= s.size()) return 0;
@@ -352,6 +371,12 @@ void Engine::Convert() {
                          [&](const Alternative& a) { return a.text == alt.text; }))
             alternatives_.push_back(std::move(alt));
         if (alternatives_.size() >= options_.sentenceAlternatives) break;
+    }
+    if (options_.cantonesePenalty > 0 && alternatives_.size() > 1) {
+        for (Alternative& a : alternatives_)
+            a.score -= options_.cantonesePenalty * static_cast<double>(LoneCantoneseRivals(a.text));
+        std::stable_sort(alternatives_.begin(), alternatives_.end(),
+                         [](const Alternative& a, const Alternative& b) { return a.score > b.score; });
     }
     if (scorer_ && options_.neuralRerank && alternatives_.size() > 1) {
         std::vector<std::u16string> texts;

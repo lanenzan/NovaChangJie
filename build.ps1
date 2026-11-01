@@ -22,7 +22,7 @@ param(
     [string]$Dist,
     [switch]$Msi,
     [switch]$NoModernSettings,  # Skip the WinUI settings app (classic settings only).
-    [string]$Version = '0.9.2'
+    [string]$Version = '0.9.3'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
