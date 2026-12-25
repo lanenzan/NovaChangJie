@@ -1,14 +1,12 @@
-# 星倉頡
+# Nova 新倉頡
 
 [English](README.md)
 
-星倉頡是一套免費的 Windows 10 及 11 倉頡輸入法，重現舊版「微軟新倉頡」的功能，並原生支援 Windows 11。
+Nova 新倉頡是一套免費的 Windows 10 及 11 倉頡輸入法，重現舊版「微軟新倉頡」的功能，並原生支援 Windows 11。
 
-安裝程式會加入兩個鍵盤：**星倉頡**及**星速成**。
+安裝程式會加入兩個鍵盤：**Nova 新倉頡**及**Nova 新速成**。
 
-星倉頡是獨立項目，與微軟沒有任何關係。
-
-> **狀態：** 早期版本，建議先在虛擬機器上試用。
+Nova 新倉頡是獨立項目，與微軟沒有任何關係。
 
 ## 功能
 
@@ -28,25 +26,25 @@
 | 按鍵 | 輸入字根時 | 其他時候 |
 |---|---|---|
 | a–z | 加入字根 | 開始輸入字根 |
-| 空白鍵 | 送出反白的字 | 空白 |
+| 空白鍵 | 完成該字（速成按第二鍵即自動完成） | 空白 |
 | 1–9 | 選取候選字 | 數字 |
 | Shift+1–9 | – | 選取聯想詞 |
-| ↑ ↓ | 移動反白 | – |
-| PgUp／PgDn | 換頁 | – |
-| `*` | 萬用字元 | `*` |
-| Enter | 把字母當作英文送出 | Enter |
+| ↑ ↓ | – | 句子中：↑ 直接換字，↓ 開啟候選字 |
+| PgUp／PgDn | 換頁 | 聯想詞換頁 |
+| `*` 或 Z | 萬用字元 | `*` |
+| Enter | – | 送出句子 |
 | Esc | 取消 | – |
 | Backspace | 刪除一個字根 | Backspace |
 | 單按 Shift | 切換中／英 | 切換中／英 |
 | Shift+空白鍵 | 切換全形／半形 | 切換全形／半形 |
-| Ctrl+. | 切換中／英文標點 | 切換中／英文標點 |
+| Ctrl+`,` `.` `;` `'` `[` `]` | 輸入 ，。；、【】 | 輸入 ，。；、【】 |
 
 ## 安裝
 
-1. 下載並執行 `NovaChangJie-0.9.3-x64.msi`。
-2. 按 Win+空白鍵切換到**星倉頡**或**星速成**。
+1. 下載並執行 `NovaChangJie-1.0.0-x64.msi`。
+2. 按 Win+空白鍵切換到**Nova 新倉頡**或**Nova 新速成**。
 
-設定程式在開始功能表的「NovaChangJie Settings」。如要解除安裝，請到「設定 → 應用程式」。
+設定程式在開始功能表的「Nova ChangJie Settings」。如要解除安裝，請到「設定 → 應用程式」。
 
 ## 從原始碼建置
 
@@ -59,8 +57,8 @@
 
 ## 授權
 
-星倉頡以 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant) 授權：可自由使用、修改及分享，但須註明出處、不得作商業用途，而修改後的作品須以相同授權發佈。
+Nova 新倉頡以 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant) 授權：可自由使用、修改及分享，但須註明出處、不得作商業用途，而修改後的作品須以相同授權發佈。
 
-辭典及語言資料取自公開來源，出處已列於安裝後程式內的 `DATA-LICENSES.md` 及 `TEXT-SOURCES.md`：libcangjie、rime-essay、rime-cantonese、Mozilla Common Voice、香港粵語語料庫、Tatoeba、全國法規資料庫及電子版香港法例。圖示使用思源黑體（Noto Sans TC）。
+辭典及語言資料取自公開來源，出處已列於安裝後程式內的 `DATA-LICENSES.md` 及 `TEXT-SOURCES.md`：libcangjie、小麥注音（McBopomofo）、rime-cantonese、Mozilla Common Voice、MozTW、香港粵語語料庫、Tatoeba、維基新聞、政府資料開放平臺及公共政策網路參與平臺、全國法規資料庫及電子版香港法例。圖示使用思源黑體（Noto Sans TC）。
 
 本軟件沒有使用任何微軟的程式碼或資料。

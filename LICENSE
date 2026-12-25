@@ -1,4 +1,4 @@
-NovaChangJie 星倉頡 / Nova Quick 星速成
+Nova ChangJie (Nova 新倉頡) / Nova Quick (Nova 新速成)
 Copyright (c) 2026 NovaChangJie contributors
 
 This work is licensed under the Creative Commons
@@ -6,12 +6,12 @@ Attribution-NonCommercial-ShareAlike 4.0 International License
 (CC BY-NC-SA 4.0): https://creativecommons.org/licenses/by-nc-sa/4.0/
 
 In short: you may use, copy, change and share it, but
-  - Attribution: credit NovaChangJie and link to this licence;
+  - Attribution: credit Nova ChangJie and link to this licence;
   - NonCommercial: not for commercial purposes;
   - ShareAlike: anything you make from it must use this same licence.
 The legal code below is what applies.
 
-This licence covers NovaChangJie's own code, icons and the trained
+This licence covers Nova ChangJie's own code, icons and the trained
 language model. Third-party data and components keep their own licences:
 the dictionary data (DATA-LICENSES.md), the training text (TEXT-SOURCES.md),
 ONNX Runtime (lm\ONNXRUNTIME-LICENSE.txt) and the Windows App SDK.

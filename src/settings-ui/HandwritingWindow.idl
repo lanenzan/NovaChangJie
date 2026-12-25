@@ -1,0 +1,8 @@
+namespace NovaSettings
+{
+    [default_interface]
+    runtimeclass HandwritingWindow : Microsoft.UI.Xaml.Window
+    {
+        HandwritingWindow();
+    }
+}

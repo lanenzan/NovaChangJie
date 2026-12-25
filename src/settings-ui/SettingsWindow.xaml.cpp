@@ -16,7 +16,7 @@ using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
 
 #ifndef NOVA_VERSION
-#define NOVA_VERSION L"0.9.3"
+#define NOVA_VERSION L"1.0.0"
 #endif
 
 namespace winrt::NovaSettings::implementation {
@@ -32,6 +32,15 @@ int IndexOf(const std::array<uint32_t, N>& values, uint32_t v) {
     for (size_t i = 0; i < N; ++i)
         if (values[i] <= v) index = static_cast<int>(i);
     return index;
+}
+
+Windows::UI::Color ToColor(uint32_t colorref) {
+    return {255, static_cast<uint8_t>(colorref & 0xFF), static_cast<uint8_t>((colorref >> 8) & 0xFF),
+            static_cast<uint8_t>((colorref >> 16) & 0xFF)};
+}
+
+uint32_t ToColorRef(Windows::UI::Color c) {
+    return static_cast<uint32_t>(c.R) | (static_cast<uint32_t>(c.G) << 8) | (static_cast<uint32_t>(c.B) << 16);
 }
 
 Media::Imaging::BitmapImage AppIcon() {
@@ -57,10 +66,13 @@ void SettingsWindow::Load() {
     StartMode().SelectedIndex(options_.startInChinese ? 0 : 1);
     CharsetBox().SelectedIndex(static_cast<int>(options_.charset));
     VersionBox().SelectedIndex(static_cast<int>(options_.version));
+    CodeHintsBox().SelectedIndex(static_cast<int>(options_.codeHints));
     LayoutBox().SelectedIndex(static_cast<int>(options_.layout));
+    LookBox().SelectedIndex(options_.traditionalLook ? 1 : 0);
     PageSizeBox().SelectedIndex(IndexOf(kPageSizes, options_.pageSize));
     FontSizeBox().SelectedIndex(IndexOf(kFontSizes, options_.fontSize));
     OrderBox().SelectedIndex(options_.order == nova::CandidateOrder::Traditional ? 1 : 0);
+    ShowColors();
     UpdateDependents();
 }
 
@@ -75,12 +87,15 @@ void SettingsWindow::Bind() {
         {SentenceMode(), &nova::Options::sentenceMode},
         {CodeCandidates(), &nova::Options::codeCandidates},
         {Prediction(), &nova::Options::prediction},
-        {ShowCodeHints(), &nova::Options::showCodeHints},
         {Association(), &nova::Options::association},
+        {ZWildcard(), &nova::Options::zWildcard},
+        {SpaceCommits(), &nova::Options::spaceCommits},
+        {PunctuationCommits(), &nova::Options::punctuationCommits},
         {AutoCommitUnique(), &nova::Options::autoCommitUnique},
         {AutoCommitOnOverflow(), &nova::Options::autoCommitOnOverflow},
         {PrefixHints(), &nova::Options::prefixHints},
         {ShowLetters(), &nova::Options::showLetters},
+        {UseCodeColors(), &nova::Options::useCodeColors},
         {Learning(), &nova::Options::learning},
         {WordPairs(), &nova::Options::wordPairs},
         {NeuralRerank(), &nova::Options::neuralRerank},
@@ -104,12 +119,42 @@ void SettingsWindow::Bind() {
     onCombo(StartMode(), [this](int i) { options_.startInChinese = i == 0; });
     onCombo(CharsetBox(), [this](int i) { options_.charset = static_cast<nova::Charset>(i); });
     onCombo(VersionBox(), [this](int i) { options_.version = static_cast<nova::CangjieVersion>(i); });
+    onCombo(CodeHintsBox(), [this](int i) { options_.codeHints = static_cast<nova::CodeHints>(i); });
     onCombo(LayoutBox(), [this](int i) { options_.layout = static_cast<nova::CandidateLayout>(i); });
+    onCombo(LookBox(), [this](int i) { options_.traditionalLook = i == 1; });
     onCombo(PageSizeBox(), [this](int i) { options_.pageSize = kPageSizes[i]; });
     onCombo(FontSizeBox(), [this](int i) { options_.fontSize = kFontSizes[i]; });
     onCombo(OrderBox(), [this](int i) {
         options_.order = i == 1 ? nova::CandidateOrder::Traditional : nova::CandidateOrder::Frequency;
     });
+
+    // 字根 colours: saved when the picker closes, not on every drag.
+    BindColor(CodeColorFlyout(), CodeColorPicker(), CodeColorSwatch(), CodeColorReset(), &nova::Options::codeColor);
+    BindColor(ErrorColorFlyout(), ErrorColorPicker(), ErrorColorSwatch(), ErrorColorReset(),
+              &nova::Options::errorColor);
+}
+
+void SettingsWindow::BindColor(Flyout const& flyout, ColorPicker const& picker, Border const& swatch,
+                               Button const& reset, uint32_t nova::Options::*field) {
+    flyout.Opening([this, picker, field](auto&&, auto&&) { picker.Color(ToColor(options_.*field)); });
+    picker.ColorChanged([swatch](auto&&, ColorChangedEventArgs const& e) {
+        swatch.Background(Media::SolidColorBrush(e.NewColor()));
+    });
+    flyout.Closed([this, picker, field](auto&&, auto&&) {
+        const uint32_t color = ToColorRef(picker.Color());
+        if (color == options_.*field) return;
+        options_.*field = color;
+        Save();
+    });
+    reset.Click([picker, flyout, field](auto&&, auto&&) {
+        picker.Color(ToColor(nova::Options().*field));
+        flyout.Hide();
+    });
+}
+
+void SettingsWindow::ShowColors() {
+    CodeColorSwatch().Background(Media::SolidColorBrush(ToColor(options_.codeColor)));
+    ErrorColorSwatch().Background(Media::SolidColorBrush(ToColor(options_.errorColor)));
 }
 
 void SettingsWindow::Save() {
@@ -126,10 +171,13 @@ void SettingsWindow::Save() {
 // Options of an option are only available while it is on.
 void SettingsWindow::UpdateDependents() {
     CodeCandidates().IsEnabled(options_.sentenceMode);
-    ShowCodeHints().IsEnabled(options_.prediction);
+    SpaceCommits().IsEnabled(options_.sentenceMode);
+    PunctuationCommits().IsEnabled(options_.sentenceMode);
     OrderBox().IsEnabled(options_.learning);
     NeuralRerank().IsEnabled(options_.sentenceMode);
     WordPairs().IsEnabled(options_.sentenceMode);
+    CodeColorButton().IsEnabled(options_.useCodeColors);
+    ErrorColorButton().IsEnabled(options_.useCodeColors);
 }
 
 void SettingsWindow::ShowStatus(hstring const& message, InfoBarSeverity severity) {
@@ -144,7 +192,7 @@ void SettingsWindow::Nav_SelectionChanged(NavigationView const&, NavigationViewS
     const hstring tag = unbox_value<hstring>(item.Tag());
     const std::pair<const wchar_t*, StackPanel> pages[] = {
         {L"General", GeneralPage()}, {L"Input", InputPage()}, {L"Candidates", CandidatesPage()},
-        {L"Dictionary", DictionaryPage()}, {L"About", AboutPage()},
+        {L"Theme", ThemePage()}, {L"Dictionary", DictionaryPage()}, {L"About", AboutPage()},
     };
     for (const auto& [name, page] : pages) page.Visibility(tag == name ? Visibility::Visible : Visibility::Collapsed);
     PageTitle().Text(unbox_value<hstring>(item.Content()));
@@ -156,8 +204,8 @@ fire_and_forget SettingsWindow::ClearHistory_Click(IInspectable const&, RoutedEv
     auto strong = get_strong();
     ContentDialog dialog;
     dialog.XamlRoot(Content().XamlRoot());
-    dialog.Title(box_value(L"清除學習記錄"));
-    dialog.Content(box_value(L"確定要清除所有學習記錄嗎？候選字將回復預設次序。"));
+    dialog.Title(box_value(L"清除學習紀錄"));
+    dialog.Content(box_value(L"確定要清除所有學習紀錄嗎？候選字將回復預設次序。"));
     dialog.PrimaryButtonText(L"清除");
     dialog.CloseButtonText(L"取消");
     dialog.DefaultButton(ContentDialogButton::Close);
@@ -165,7 +213,7 @@ fire_and_forget SettingsWindow::ClearHistory_Click(IInspectable const&, RoutedEv
     std::wstring dir = nova::UserDataDirectory(false);
     if (!dir.empty()) DeleteFileW((dir + L"history.txt").c_str());
     nova::BumpHistoryEpoch();
-    ShowStatus(L"學習記錄已清除。", InfoBarSeverity::Success);
+    ShowStatus(L"學習紀錄已清除。", InfoBarSeverity::Success);
 }
 
 void SettingsWindow::OpenUserWords_Click(IInspectable const&, RoutedEventArgs const&) { App::ShowUserWords(); }

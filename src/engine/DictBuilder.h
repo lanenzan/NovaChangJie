@@ -22,7 +22,7 @@ class DictBuilder {
 public:
     // libcangjie "table.txt" (15 whitespace separated columns).
     bool LoadCharTable(std::istream& in, std::string* error);
-    // "word<TAB>weight" corpus such as rime-essay. Single characters update
+    // "word<TAB>weight" corpus such as McBopomofo's. Single characters update
     // character frequencies; longer Han words become phrases.
     bool LoadCorpus(std::istream& in, const BuildOptions& options, std::string* error);
     // A second "word<TAB>weight" list (e.g. rime-cantonese) that only adds

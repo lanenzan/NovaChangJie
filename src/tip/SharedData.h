@@ -32,6 +32,9 @@ private:
     SharedData() = default;
     void LoadDictionary();
     void LoadHistory();
+    // Replaces the in-memory history with the file's if it was cleared or
+    // edited elsewhere. The caller holds ioMutex_.
+    bool ReloadClearedHistory();
 
     std::once_flag dictOnce_;
     HANDLE file_ = INVALID_HANDLE_VALUE;

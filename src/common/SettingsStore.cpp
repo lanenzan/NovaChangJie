@@ -43,20 +43,27 @@ void ForEachValue(Options& o, Fn&& fn) {
     e(L"CandidateLayout", o.layout);
     e(L"PageSize", o.pageSize);
     e(L"FontSize", o.fontSize);
+    b(L"UseCodeColors", o.useCodeColors);
+    e(L"CodeColor", o.codeColor);
+    e(L"ErrorColor", o.errorColor);
     b(L"SentenceMode", o.sentenceMode);
     b(L"CodeCandidates", o.codeCandidates);
     b(L"Association", o.association);
     b(L"Prediction", o.prediction);
+    b(L"ZWildcard", o.zWildcard);
+    b(L"SpaceCommits", o.spaceCommits);
+    b(L"PunctuationCommits", o.punctuationCommits);
     b(L"AutoCommitUnique", o.autoCommitUnique);
     b(L"AutoCommitOnOverflow", o.autoCommitOnOverflow);
     b(L"Learning", o.learning);
     b(L"ShowLetters", o.showLetters);
+    b(L"TraditionalLook", o.traditionalLook);
     b(L"OutputSimplified", o.outputSimplified);
     b(L"ShiftToggles", o.shiftToggles);
     b(L"StartInChinese", o.startInChinese);
     b(L"StartFullShape", o.startFullShape);
     b(L"ChinesePunctuation", o.chinesePunctuation);
-    b(L"ShowCodeHints", o.showCodeHints);
+    e(L"CodeHints", o.codeHints);
     b(L"PrefixHints", o.prefixHints);
     b(L"WordPairs", o.wordPairs);
     b(L"NeuralRerank", o.neuralRerank);
@@ -68,15 +75,20 @@ Options LoadOptions() {
     Options o;
     HKEY key;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kSettingsKey, 0, KEY_READ, &key) != ERROR_SUCCESS) return o;
+    // Before CodeHints there was only a switch.
+    if (ReadDword(key, L"ShowCodeHints", 1) == 0) o.codeHints = CodeHints::None;
     ForEachValue(o, [&](const wchar_t* name, DWORD& v) { v = ReadDword(key, name, v); });
     RegCloseKey(key);
     // Clamp anything a hand-edited registry could break.
-    if (static_cast<uint32_t>(o.version) > 2) o.version = CangjieVersion::V5;
+    if (static_cast<uint32_t>(o.version) > 2) o.version = Options().version;
     if (static_cast<uint32_t>(o.charset) > 2) o.charset = Charset::All;
     if (static_cast<uint32_t>(o.order) > 1) o.order = CandidateOrder::Frequency;
     if (static_cast<uint32_t>(o.layout) > 1) o.layout = CandidateLayout::Vertical;
+    if (static_cast<uint32_t>(o.codeHints) > 2) o.codeHints = CodeHints::Remaining;
     o.pageSize = std::clamp<uint32_t>(o.pageSize, 3, 9);
     o.fontSize = std::clamp<uint32_t>(o.fontSize, 10, 36);
+    o.codeColor &= 0xFFFFFF;
+    o.errorColor &= 0xFFFFFF;
     return o;
 }
 

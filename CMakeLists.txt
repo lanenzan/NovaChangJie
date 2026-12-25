@@ -1,15 +1,15 @@
 cmake_minimum_required(VERSION 3.21)
-project(NovaChangJie VERSION 0.9.3 LANGUAGES CXX)
+project(NovaChangJie VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(NOVA_BUILD_TESTS "Build the engine unit tests" ON)
 option(NOVA_BUILD_DICT "Compile data/sources into nova.dict" ON)
-option(NOVA_INSTALL_SHARED_FILES "Install nova.dict and the settings app (once per package)" ON)
-set(NOVA_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/sources" CACHE PATH "Directory with table.txt and essay.txt")
-set(NOVA_MIN_PHRASE_WEIGHT 300 CACHE STRING "Drop corpus words below this frequency")
-set(NOVA_CORPUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/corpus" CACHE PATH "Directory with train.txt and laws.txt (tools/prepare-corpus.py)")
+option(NOVA_INSTALL_SHARED_FILES "Install nova.dict and the documents (once per package)" ON)
+set(NOVA_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/sources" CACHE PATH "Directory with table.txt")
+set(NOVA_MIN_PHRASE_WEIGHT 30 CACHE STRING "Drop words.txt words below this frequency")
+set(NOVA_CORPUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/corpus" CACHE PATH "Directory with words.txt, train.txt, written.txt and laws.txt (tools/prepare-corpus.py)")
 set(NOVA_EVERYDAY_WEIGHT 10 CACHE STRING "How many times everyday training text counts against law text")
 
 if(MSVC)
@@ -71,11 +71,10 @@ if(NOVA_BUILD_DICT)
   if(EXISTS "${NOVA_DATA_DIR}/table.txt")
     set(_dict_args --table "${NOVA_DATA_DIR}/table.txt" --min-weight ${NOVA_MIN_PHRASE_WEIGHT})
     set(_dict_deps "${NOVA_DATA_DIR}/table.txt")
-    if(EXISTS "${NOVA_DATA_DIR}/essay.txt")
-      list(APPEND _dict_args --corpus "${NOVA_DATA_DIR}/essay.txt")
-      list(APPEND _dict_deps "${NOVA_DATA_DIR}/essay.txt")
-    else()
-      message(WARNING "essay.txt not found: building without word input, association and frequency order")
+    # Word list with frequencies (McBopomofo, tools/prepare-corpus.py).
+    if(EXISTS "${NOVA_CORPUS_DIR}/words.txt")
+      list(APPEND _dict_args --corpus "${NOVA_CORPUS_DIR}/words.txt")
+      list(APPEND _dict_deps "${NOVA_CORPUS_DIR}/words.txt")
     endif()
     # Cantonese words the dictionary lacks (rime-cantonese, tools/prepare-corpus.py).
     if(EXISTS "${NOVA_CORPUS_DIR}/essay-cantonese.txt")
@@ -92,6 +91,11 @@ if(NOVA_BUILD_DICT)
       list(APPEND _dict_args --weight 1 --text "${NOVA_CORPUS_DIR}/laws.txt")
       list(APPEND _dict_deps "${NOVA_CORPUS_DIR}/laws.txt")
     endif()
+    # Modern written Chinese: news, government notices, FAQs, public proposals.
+    if(EXISTS "${NOVA_CORPUS_DIR}/written.txt")
+      list(APPEND _dict_args --weight 1 --text "${NOVA_CORPUS_DIR}/written.txt")
+      list(APPEND _dict_deps "${NOVA_CORPUS_DIR}/written.txt")
+    endif()
     add_custom_command(
       OUTPUT "${NOVA_DICT}"
       COMMAND ncj-dictbuild ${_dict_args} --out "${NOVA_DICT}"
@@ -106,7 +110,21 @@ if(NOVA_BUILD_DICT)
   endif()
 endif()
 
-# --- Windows text service and settings app -----------------------------------
+# Sentence-mode accuracy on the 重碼 test sentences in tests/data (written
+# Chinese and Cantonese). They need nova.dict, so they exist only when it is
+# built here. Raise the thresholds when accuracy improves.
+set(NOVA_MIN_CHONGMA 94.0 CACHE STRING "Minimum phrase accuracy (%) on tests/data/chongma.txt")
+set(NOVA_MIN_CHONGMA_HK 92.5 CACHE STRING "Minimum phrase accuracy (%) on tests/data/chongma_hk.txt")
+if(NOVA_BUILD_TESTS AND NOVA_BUILD_DICT)
+  add_test(NAME chongma
+    COMMAND ncj-eval --dict "${NOVA_DICT}" --text "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/chongma.txt"
+            --show 1000 --min-phrase ${NOVA_MIN_CHONGMA})
+  add_test(NAME chongma-hk
+    COMMAND ncj-eval --dict "${NOVA_DICT}" --text "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/chongma_hk.txt"
+            --show 1000 --min-phrase ${NOVA_MIN_CHONGMA_HK})
+endif()
+
+# --- Windows text service (build.ps1 builds the settings app, src/settings-ui) -
 if(WIN32)
   enable_language(RC)
 
@@ -127,20 +145,15 @@ if(WIN32)
     src/tip/NovaChangJie.def)
   target_include_directories(NovaChangJie PRIVATE src/tip)
   target_link_libraries(NovaChangJie PRIVATE
-    nova_engine nova_common uuid ole32 oleaut32 user32 gdi32 advapi32 shell32 d2d1 dwrite dwmapi)
-
-  add_executable(NovaChangJieSettings WIN32
-    src/settings/SettingsMain.cpp
-    src/settings/UserWords.cpp
-    src/settings/Settings.rc
-    src/settings/Settings.manifest)
-  target_link_libraries(NovaChangJieSettings PRIVATE nova_common comctl32 comdlg32 shell32 ole32 user32 gdi32)
+    nova_engine nova_common uuid ole32 oleaut32 user32 gdi32 advapi32 shell32 d2d1 dwrite dwmapi uxtheme)
 
   install(TARGETS NovaChangJie RUNTIME DESTINATION ${NOVA_ARCH} LIBRARY DESTINATION ${NOVA_ARCH})
   if(NOVA_INSTALL_SHARED_FILES)
-    install(TARGETS NovaChangJieSettings RUNTIME DESTINATION .)
     if(NOVA_BUILD_DICT)
       install(FILES "${NOVA_DICT}" DESTINATION .)
+    endif()
+    if(EXISTS "${NOVA_DATA_DIR}/nova-hanzi.txt")  # 筆劃 and 部首 lookup of the handwriting pad.
+      install(FILES "${NOVA_DATA_DIR}/nova-hanzi.txt" DESTINATION .)
     endif()
     install(FILES installer/install.ps1 installer/uninstall.ps1 DESTINATION .)
     install(FILES LICENSE README.md README.zh-TW.md DESTINATION .)
@@ -161,7 +174,8 @@ if(WIN32)
   if(NOVA_ARCH STREQUAL "x64" AND EXISTS "${NOVA_ORT_DIR}/include/onnxruntime_cxx_api.h")
     add_executable(NovaChangJieLM WIN32 src/lm/LmMain.cpp)
     target_include_directories(NovaChangJieLM PRIVATE "${NOVA_ORT_DIR}/include")
-    target_link_libraries(NovaChangJieLM PRIVATE nova_common "${NOVA_ORT_DIR}/lib/onnxruntime.lib")
+    # onnxruntime.dll is loaded by full path at run time (see LoadOnnxRuntime).
+    target_link_libraries(NovaChangJieLM PRIVATE nova_common)
     if(NOVA_INSTALL_SHARED_FILES)
       install(TARGETS NovaChangJieLM RUNTIME DESTINATION lm)
       install(FILES "${NOVA_ORT_DIR}/lib/onnxruntime.dll" DESTINATION lm)

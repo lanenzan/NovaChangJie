@@ -1,17 +1,15 @@
-# NovaChangJie
+# Nova ChangJie
 
 [正體中文](README.zh-TW.md)
 
-NovaChangJie is a free ChangJie input method for Windows 10 and 11. It brings
+Nova ChangJie is a free ChangJie input method for Windows 10 and 11. It brings
 back the features of the old *Microsoft New ChangJie* and works natively on
 Windows 11.
 
-The installer adds two keyboards: **NovaChangJie** (ChangJie) and
-**Nova Quick** (Quick).
+The installer adds two keyboards: **Nova ChangJie** (listed as
+*Nova 新倉頡*) and **Nova Quick** (listed as *Nova 新速成*).
 
-NovaChangJie is an independent project and is not affiliated with Microsoft.
-
-> **Status:** early release. Please try it in a virtual machine first.
+Nova ChangJie is an independent project and is not affiliated with Microsoft.
 
 ## Features
 
@@ -37,25 +35,25 @@ NovaChangJie is an independent project and is not affiliated with Microsoft.
 | Key | While typing a code | Otherwise |
 |---|---|---|
 | a–z | Add a radical | Start a code |
-| Space | Send the highlighted character | Space |
+| Space | Finish the character (Quick does so at the second key) | Space |
 | 1–9 | Pick a candidate | Digit |
 | Shift+1–9 | – | Pick a suggested next word |
-| ↑ ↓ | Move the highlight | – |
-| PgUp/PgDn | Change page | – |
-| `*` | Any keys (wildcard) | `*` |
-| Enter | Type the letters as English | Enter |
+| ↑ ↓ | – | In a sentence: ↑ changes the character, ↓ lists the choices |
+| PgUp/PgDn | Change page | Change page of suggested next words |
+| `*` or Z | Any keys (wildcard) | `*` |
+| Enter | – | Send the sentence |
 | Esc | Cancel | – |
 | Backspace | Delete one radical | Backspace |
 | Shift (tap) | Switch Chinese/English | Switch Chinese/English |
 | Shift+Space | Full/half width | Full/half width |
-| Ctrl+. | Chinese/English punctuation | Chinese/English punctuation |
+| Ctrl+`,` `.` `;` `'` `[` `]` | Type ，。；、【】 | Type ，。；、【】 |
 
 ## Installing
 
-1. Download `NovaChangJie-0.9.3-x64.msi` and run it.
-2. Switch to **NovaChangJie** or **Nova Quick** with Win+Space.
+1. Download `NovaChangJie-1.0.0-x64.msi` and run it.
+2. Switch to **Nova 新倉頡** (ChangJie) or **Nova 新速成** (Quick) with Win+Space.
 
-Settings are in the Start menu under *NovaChangJie Settings*. To uninstall,
+Settings are in the Start menu under *Nova ChangJie Settings*. To uninstall,
 use *Settings → Apps*.
 
 ## Building from source
@@ -69,15 +67,17 @@ With Visual Studio 2022 and the Windows 11 SDK installed:
 
 ## License
 
-NovaChangJie is licensed under
+Nova ChangJie is licensed under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/):
 you can use, change and share it with credit, but not for commercial use, and
 changes must be shared under the same licence.
 
 The dictionary and language data come from open sources, which are credited
 in `DATA-LICENSES.md` and `TEXT-SOURCES.md` in the installed program:
-libcangjie, rime-essay, rime-cantonese, Mozilla Common Voice, the Hong Kong
-Cantonese Corpus, Tatoeba, Taiwan's national laws and regulations, and Hong
-Kong e-Legislation. The icons use Noto Sans TC.
+libcangjie, McBopomofo, rime-cantonese, Mozilla Common Voice, MozTW, the
+Hong Kong Cantonese Corpus, Tatoeba, Wikinews, Taiwan government open data
+(data.gov.tw and the Public Policy Network Participation Platform), Taiwan's
+national laws and regulations, and Hong Kong e-Legislation. The icons use Noto
+Sans TC.
 
 No Microsoft code or data was used.

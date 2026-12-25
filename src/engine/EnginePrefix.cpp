@@ -6,8 +6,9 @@
 //   P + letters       user word shortcut (捷徑) from 使用者造詞
 //   punctuation key   its full-width form    `,      -> ，
 //
-// Space or Enter commits; a 4-digit Big5 code or a 6-digit Unicode value
-// commits by itself. Backspace steps back, Esc cancels.
+// In sentence mode the result joins the sentence, otherwise it is committed.
+// Space or Enter confirms; a 4-digit Big5 code or a 6-digit Unicode value
+// confirms by itself. Backspace steps back, Esc cancels.
 #include <algorithm>
 
 #include "Engine.h"
@@ -51,12 +52,12 @@ std::u16string Engine::PrefixText() const {
 }
 
 void Engine::EnterPrefix(Prefix mode) {
-    buffer_.clear();
-    association_ = false;
+    DropCode();
     prefix_ = mode;
-    prefixCode_.clear();
     RecomputePrefix();
 }
+
+void Engine::LeavePrefix() { DropCode(); }
 
 void Engine::RecomputePrefix() {
     candidates_.clear();
@@ -111,7 +112,8 @@ void Engine::RecomputePrefix() {
             c.text = c.source = p.text;
             c.code = p.shortcut;
             c.kind = Candidate::Kind::UserPhrase;
-            if (options_.showCodeHints) c.hint = p.shortcut.substr(prefixCode_.size());
+            if (options_.codeHints != CodeHints::None)
+                c.hint = options_.codeHints == CodeHints::Full ? p.shortcut : p.shortcut.substr(prefixCode_.size());
             candidates_.push_back(std::move(c));  // An exact shortcut sorts first.
         }
         break;
@@ -132,9 +134,9 @@ void Engine::CommitPrefix(size_t index, int64_t now, EngineOutput& out) {
         return;
     }
     const Candidate c = candidates_[index];
-    out.commit += c.text;
     if (Records() && prefix_ == Prefix::Shortcut) user_->Record(c.source, now);
-    Reset();
+    LeavePrefix();
+    TypeLiteral(c.text, now, out);
 }
 
 EngineOutput Engine::ProcessPrefix(const KeyInput& key, int64_t now) {
@@ -146,7 +148,7 @@ EngineOutput Engine::ProcessPrefix(const KeyInput& key, int64_t now) {
 
     switch (key.key) {
     case Key::Escape:
-        Reset();
+        LeavePrefix();
         return out;
     case Key::Backspace:
         if (!prefixCode_.empty()) {
@@ -155,7 +157,7 @@ EngineOutput Engine::ProcessPrefix(const KeyInput& key, int64_t now) {
         } else if (prefix_ != Prefix::Menu) {
             EnterPrefix(Prefix::Menu);
         } else {
-            Reset();
+            LeavePrefix();
         }
         return out;
     case Key::Space:
@@ -165,8 +167,9 @@ EngineOutput Engine::ProcessPrefix(const KeyInput& key, int64_t now) {
         if (prefix_ != Prefix::Menu && !candidates_.empty()) {
             CommitPrefix(selection_, now, out);
         } else {
-            out.commit = Output(PrefixText());  // Nothing to convert: type it as is.
-            Reset();
+            const std::u16string text = Output(PrefixText());  // Nothing to convert: type it as is.
+            LeavePrefix();
+            TypeLiteral(text, now, out);
         }
         return out;
     case Key::Up: MoveSelection(vertical ? -1 : -page); return out;
@@ -193,8 +196,8 @@ EngineOutput Engine::ProcessPrefix(const KeyInput& key, int64_t now) {
         }
         if (key.ch >= 0x21 && key.ch <= 0x7E) {
             // Punctuation (and digits): the full-width form of the key; . is the 句號 。.
-            out.commit = key.ch == '.' ? u"。" : ToFullWidth(std::u16string(1, static_cast<char16_t>(key.ch)));
-            Reset();
+            LeavePrefix();
+            TypeLiteral(key.ch == '.' ? u"。" : ToFullWidth(std::u16string(1, static_cast<char16_t>(key.ch))), now, out);
         }
         return out;
     case Prefix::Unicode:

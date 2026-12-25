@@ -4,10 +4,15 @@
 
 IDI_NOVA ICON "NovaChangJie.ico"
 IDI_NOVA_QUICK ICON "NovaQuick.ico"
+IDI_INPUT_PAD ICON "InputPad.ico"
+IDI_MODE_CHINESE ICON "ModeChinese.ico"
+IDI_MODE_SIMPLIFIED ICON "ModeSimplified.ico"
+IDI_MODE_ENGLISH ICON "ModeEnglish.ico"
+IDI_MENU_PUNCT ICON "MenuPunct.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,9,3,0
- PRODUCTVERSION 0,9,3,0
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -19,13 +24,13 @@ BEGIN
         BLOCK "040404b0"
         BEGIN
             VALUE "CompanyName", "NovaChangJie contributors"
-            VALUE "FileDescription", "NovaChangJie 星倉頡輸入法"
-            VALUE "FileVersion", "0.9.3.0"
+            VALUE "FileDescription", "Nova 新倉頡輸入法"
+            VALUE "FileVersion", "1.0.0.0"
             VALUE "InternalName", "NovaChangJie.dll"
             VALUE "LegalCopyright", "(c) 2026 NovaChangJie contributors, CC BY-NC-SA 4.0"
             VALUE "OriginalFilename", "NovaChangJie.dll"
-            VALUE "ProductName", "NovaChangJie"
-            VALUE "ProductVersion", "0.9.3.0"
+            VALUE "ProductName", "Nova ChangJie"
+            VALUE "ProductVersion", "1.0.0.0"
         END
     END
     BLOCK "VarFileInfo"

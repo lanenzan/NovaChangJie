@@ -5,12 +5,11 @@
 
     x64\NovaChangJie.dll   text service for 64-bit apps
     x86\NovaChangJie.dll   text service for 32-bit apps
-    NovaChangJieSettings.exe, nova.dict, licences
+    nova.dict, licences
     lm\                    NovaChangJieLM helper (neural sentence scorer, ONNX
                            Runtime and the model), started at logon; optional
-    ui\                    the WinUI settings app with the Windows App SDK
-                           runtime it carries; optional (NovaChangJieSettings.exe
-                           falls back to the classic windows)
+    ui\                    the settings app (NovaChangJieSettingsUI.exe) with the
+                           Windows App SDK runtime it carries
 
   Registration runs regsvr32 for each DLL (the DLL registers its COM class,
   TSF profiles and categories itself). Optionally the keyboard is added to
@@ -19,7 +18,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
-  <Package Name="NovaChangJie Input Method"
+  <Package Name="Nova ChangJie Input Method"
            Manufacturer="NovaChangJie contributors"
            Version="$(var.Version)"
            UpgradeCode="8AA75948-1F1C-427C-9BBA-528234546B3C"
@@ -27,7 +26,7 @@
            Compressed="yes"
            InstallerVersion="500">
 
-    <SummaryInformation Description="NovaChangJie - ChangJie (Cangjie) input method for Windows" />
+    <SummaryInformation Description="Nova ChangJie - ChangJie (Cangjie) input method for Windows" />
 
     <!-- AllowSameVersionUpgrades: a rebuilt MSI with the same version replaces
          the installed copy instead of installing a second one beside it. -->
@@ -36,7 +35,7 @@
                   Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Launch Condition="VersionNT64" Message="NovaChangJie requires 64-bit Windows 10 or Windows 11." />
+    <Launch Condition="VersionNT64" Message="Nova ChangJie requires 64-bit Windows 10 or Windows 11." />
 
     <Icon Id="NovaIcon.ico" SourceFile="$(var.IconFile)" />
     <Property Id="ARPPRODUCTICON" Value="NovaIcon.ico" />
@@ -58,11 +57,11 @@
       <Component Id="Dictionary">
         <File Id="NovaDict" Source="$(var.StageDir)\nova.dict" KeyPath="yes" />
       </Component>
-      <Component Id="SettingsApp">
-        <File Id="SettingsExe" Source="$(var.StageDir)\NovaChangJieSettings.exe" KeyPath="yes">
+      <Component Id="SettingsApp" Directory="UIDIR" Bitness="always64">
+        <File Id="SettingsExe" Source="$(var.StageDir)\ui\NovaChangJieSettingsUI.exe" KeyPath="yes">
           <Shortcut Id="SettingsShortcut" Directory="ProgramMenuFolder"
-                    Name="NovaChangJie Settings" Description="NovaChangJie input method settings"
-                    Advertise="yes" Icon="NovaIcon.ico" WorkingDirectory="INSTALLFOLDER" />
+                    Name="Nova ChangJie Settings" Description="Nova ChangJie input method settings"
+                    Advertise="yes" Icon="NovaIcon.ico" WorkingDirectory="UIDIR" />
         </File>
       </Component>
       <Component Id="LicenseDoc">
@@ -82,9 +81,15 @@
         <File Id="TextSources" Source="$(var.StageDir)\TEXT-SOURCES.md" KeyPath="yes" />
       </Component>
       <?endif?>
-      <?if $(var.HasUi) = 1 ?>
-      <Files Directory="UIDIR" Include="$(var.StageDir)\ui\**" />
+      <?if $(var.HasHanzi) = 1 ?>
+      <Component Id="HanziData">
+        <File Id="NovaHanzi" Source="$(var.StageDir)\nova-hanzi.txt" KeyPath="yes" />
+      </Component>
       <?endif?>
+      <!-- The rest of the settings app; its .exe is the component above. -->
+      <Files Directory="UIDIR" Include="$(var.StageDir)\ui\**">
+        <Exclude Files="$(var.StageDir)\ui\NovaChangJieSettingsUI.exe" />
+      </Files>
       <?if $(var.HasLm) = 1 ?>
       <Component Id="LmHelper" Directory="LMDIR" Bitness="always64">
         <File Id="LmExe" Source="$(var.StageDir)\lm\NovaChangJieLM.exe" KeyPath="yes" />
@@ -118,7 +123,7 @@
       </Component>
     </ComponentGroup>
 
-    <Feature Id="Main" Title="NovaChangJie" Level="1" AllowAbsent="no">
+    <Feature Id="Main" Title="Nova ChangJie" Level="1" AllowAbsent="no">
       <ComponentGroupRef Id="ProductFiles" />
     </Feature>
 
@@ -142,7 +147,7 @@
     <!-- By path, not FileRef: a FileRef action fails with error 2753 when the
          file is not part of the current transaction (e.g. a repair). -->
     <CustomAction Id="RemoveKeyboard" Directory="INSTALLFOLDER" Execute="immediate" Impersonate="yes" Return="ignore"
-                  ExeCommand="&quot;[INSTALLFOLDER]NovaChangJieSettings.exe&quot; /remove-keyboard" />
+                  ExeCommand="&quot;[UIDIR]NovaChangJieSettingsUI.exe&quot; /remove-keyboard" />
 
     <?if $(var.HasLm) = 1 ?>
     <!-- Stop every running copy before its files are replaced or removed. It

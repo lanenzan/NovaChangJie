@@ -8,14 +8,15 @@ punctuation, i.e. what is typed as one sentence-mode composition):
 
     train.txt    everyday training text (minus heldout.txt)
     laws.txt     Taiwan and Hong Kong law text, each phrase once
+    written.txt  modern written Chinese (news, government notices, FAQs,
+                 public proposals), from optional local folders in the cache
+                 (see WRITTEN_SOURCES); heldout-written.txt is kept out
+                 of it for ncj-eval
     heldout.txt  everyday sentences kept out of training, for ncj-eval;
                  heldout-tw.txt / heldout-hk.txt split it by region
+    words.txt    word list with frequencies (McBopomofo), for ncj-dictbuild --corpus
     essay-cantonese.txt  Cantonese word list with frequencies (rime-cantonese),
                  for words the dictionary lacks (ncj-dictbuild --extra-words)
-    literature.txt  public-domain vernacular (白話) novels and stories,
-                 old character forms changed to today's
-    heldout-lit.txt  phrases of the books kept out of training (魯迅 吶喊),
-                 for ncj-eval
     SOURCES.md   where every file came from and under which licence
 
 Sources (only CC0 or attribution-only licences):
@@ -31,11 +32,6 @@ Sources (only CC0 or attribution-only licences):
   * Cantonese: the Hong Kong Cantonese Corpus (HKCanCor, conversation and
     radio, CC BY; the copy in PyCantonese, pinned), Tatoeba's Cantonese
     sentences (CC BY 2.0 FR) and rime-cantonese's word list (CC BY 4.0, pinned).
-  * Literature: Project Gutenberg's vernacular Chinese books by authors who
-    died before 1955, so public domain in Hong Kong, Taiwan and countries
-    with life + 70 years. Gutenberg's own header and licence text are
-    removed. Old variant forms (偸, 汚, 麽) become today's (偷, 污, 麼)
-    using Unicode's Unihan variant data (Unicode License v3, pinned).
 
 The government files and the Tatoeba export are updated by their
 publishers, so they are not pinned; their SHA-256 is recorded in SOURCES.md.
@@ -43,7 +39,9 @@ publishers, so they are not pinned; their SHA-256 is recorded in SOURCES.md.
 Only the standard library is used.
 """
 import argparse
+import csv
 import hashlib
+import html
 import io
 import json
 import os
@@ -92,117 +90,15 @@ RIME_CANTONESE_URL = ("https://raw.githubusercontent.com/rime/rime-cantonese/"
 RIME_CANTONESE_SHA = "d08836175f598219f43c2f2f9e12e12711212dbefe08d57b2eddb7a9d9f22a5d"
 RIME_CANTONESE_LICENSE = "CC BY 4.0 (https://github.com/rime/rime-cantonese), CanCLID"
 
-GUTENBERG_URL = "https://www.gutenberg.org/cache/epub/{0}/pg{0}.txt"
-GUTENBERG_LICENSE = "public domain (Project Gutenberg; authors died before 1955)"
-# Gutenberg book number: title. Chosen from the catalog's fiction: vernacular (白話)
-# rather than classical (文言) by how often 的了們這那麼 etc. appear, Traditional
-# characters, no modern editor's notes.
-LIT_BOOKS = {
-    4572: "粉妝樓1-10回",
-    4573: "粉妝樓11-20回",
-    4574: "粉妝樓21-30回",
-    4575: "粉妝樓31-40回",
-    4576: "粉妝樓41-50回",
-    4577: "粉妝樓51-60回",
-    4578: "粉妝樓61-70回",
-    4580: "粉妝樓",
-    23824: "說唐",
-    23825: "施公案",
-    23850: "老殘遊記",
-    23863: "水滸傳",
-    23865: "恨海",
-    23867: "斬鬼傳",
-    23907: "無聲戲",
-    23962: "西遊記",
-    24027: "醉醒石",
-    24029: "冷眼观",
-    24032: "儒林外史",
-    24042: "徬徨",
-    24079: "商界現形記",
-    24099: "二十年目睹之怪現狀",
-    24113: "九命奇冤",
-    24138: "官場現形記",
-    24139: "官場現形記",
-    24142: "轟天雷",
-    24154: "癡人說夢記",
-    24162: "二刻拍案惊奇",
-    24185: "比目魚",
-    24227: "情變",
-    24230: "今古奇觀",
-    24231: "韓湘子全傳",
-    24233: "東度記",
-    24239: "醒世恆言",
-    24264: "紅樓夢",
-    24294: "警悟鐘",
-    24327: "何典",
-    25124: "老殘遊記",
-    25128: "孽海花",
-    25134: "九尾狐",
-    25137: "玉蟾記",
-    25146: "山水情",
-    25187: "花月痕",
-    25195: "風月鑒",
-    25202: "補紅樓夢",
-    25217: "水滸後傳",
-    25219: "花月痕",
-    25226: "負曝閒談",
-    25229: "飛龍全傳",
-    25242: "野草",
-    25248: "平妖傳",
-    25251: "八段錦",
-    25259: "公墓",
-    25260: "豐收",
-    25271: "朝花夕拾",
-    25279: "錦香亭",
-    25286: "歡喜冤家",
-    25327: "兒女英雄傳",
-    25328: "豆棚閒話",
-    25329: "春秋配",
-    25346: "南腔北調集",
-    25350: "蕩寇志",
-    25369: "金石緣",
-    25376: "三俠五義",
-    25379: "文明小史",
-    25393: "施公案",
-    25402: "九命奇冤",
-    25543: "蜃樓志",
-    25561: "癡人說夢記",
-    25602: "蘭花夢奇傳",
-    25649: "巧聯珠",
-    26161: "醒世姻緣",
-    26729: "二刻拍案驚奇",
-    26739: "雪月梅傳",
-    26748: "幻中游",
-    26871: "粉妝樓全傳",
-    26931: "風月夢",
-    26970: "彭公案",
-    27104: "歸蓮夢",
-    27119: "比目魚",
-    27148: "蕉葉帕",
-    27216: "斬鬼傳",
-    27302: "鄰女語",
-    27331: "飛跎全傳",
-    27402: "風流悟",
-    27415: "殺子報",
-    27636: "沉沦",
-    27686: "狄公案",
-    27753: "一枕奇",
-    27768: "瞎騙奇聞",
-    52200: "金瓶梅",
-    52205: "肉蒲團",
-    54756: "官場現形記",
-    56291: "老殘遊記續集",
-    57227: "平妖傳",
-    57248: "初刻拍案驚奇",
-}
-# Kept out of training for heldout-lit.txt: 魯迅's 吶喊 (with 孔乙己), and the
-# stories from it that Gutenberg also has as separate books.
-LIT_HELDOUT = {27166: "吶喊", 25332: "阿Q正傳", 25423: "狂人日記", 25297: "狂人日記"}
-UNIHAN_URL = "https://www.unicode.org/Public/16.0.0/ucd/Unihan.zip"
-UNIHAN_SHA = "b8f000df69de7828d21326a2ffea462b04bc7560022989f7cc704f10521ef3e0"
-UNIHAN_LICENSE = "Unicode License v3 (https://www.unicode.org/license.txt)"
+MCBOPOMOFO_COMMIT = "18e2060dd5d0b511753ad79a8fe0d112e944f1af"
+MCBOPOMOFO_URL = f"https://raw.githubusercontent.com/openvanilla/McBopomofo/{MCBOPOMOFO_COMMIT}/Source/Data/phrase.occ"
+MCBOPOMOFO_SHA = "f3b52d572233ea2c0f2eac1872adfa2fbe2491d8ad051f875863217707561a0e"
+MCBOPOMOFO_LICENSE = ("MIT (https://github.com/openvanilla/McBopomofo/blob/master/LICENSE.txt), Mengjuei Hsieh et al.; "
+                      "phrases originally from libtabe (BSD)")
 
 HELDOUT_PERCENT = 10  # Of the Common Voice phrases.
+WRITTEN_HELDOUT_PERCENT = 1  # Of the written phrases (4 or more characters).
+WRITTEN_MAX_REPEAT = 20  # Copies of one written phrase kept in written.txt.
 MAX_PHRASE = 20  # Characters; longer runs are split (the IME commits at 20).
 
 
@@ -310,57 +206,144 @@ def tatoeba_text(data):
             yield fields[2]
 
 
-def gutenberg_body(data):
-    """The book text without Project Gutenberg's header and licence."""
-    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")
-    start, end = text.find("*** START OF"), text.find("*** END OF")
-    if start >= 0 and end > start:
-        text = text[text.find("\n", start) + 1:end]
-    return text
+# --- Modern written text (local folders in the download cache) ---------------
+# These are read only if present; written.txt is empty otherwise.
+
+def traditional_ok(ch):
+    """Big5 or HKSCS: what Taiwan and Hong Kong text is written with."""
+    try:
+        ch.encode("big5hkscs")
+        return True
+    except UnicodeEncodeError:
+        return False
 
 
-def variant_map(unihan, table_path, everyday_counts):
-    """Characters outside Big5 mapped to the Big5 form everyday text uses:
-    simplified characters by the code table's own pairs (开 -> 開), old forms
-    by Unihan's variants (偸 -> 偷). Big5 characters, and HKSCS ones that
-    everyday text uses (裏, 着, 衆), are never changed. Needs the code table from tools/fetch-data.ps1; without it
-    nothing is mapped."""
-    if not os.path.exists(table_path):
-        print("note: data/sources/table.txt missing, old character forms are kept")
-        return {}
-    big5, freq, simp = set(), {}, {}
-    with open(table_path, encoding="utf-8") as f:
-        for line in f:
-            fields = line.split()
-            if len(fields) < 15 or line.startswith("#"):
-                continue
-            trad = fields[0]
-            if fields[3] == "1" or (fields[4] == "1" and everyday_counts.get(trad, 0) >= 5):
-                big5.add(trad)
-            if fields[14].isdigit():
-                freq[trad] = max(freq.get(trad, 0), int(fields[14]))
-            if fields[1] != trad and fields[1] != "NA":
-                simp.setdefault(fields[1], []).append(trad)
-    out = {}
-    for s_char, trads in simp.items():
-        if s_char in big5:
+def written_phrases(text):
+    """phrases() of one document, or nothing if it is not Traditional Chinese."""
+    text = html.unescape(TAG.sub(" ", html.unescape(text)))
+    han = [c for c in text if is_han(c)]
+    if not han:
+        return []
+    bad = sum(1 for c in han if not traditional_ok(c))
+    if bad > len(han) // 100:
+        return []  # Not Traditional script.
+    return [p for p in phrases(text) if all(traditional_ok(c) for c in p)]
+
+
+def json_strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from json_strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from json_strings(v)
+
+
+def file_texts(name, data):
+    """The text values of a CSV, JSON, XML or plain text file."""
+    text = data.decode("utf-8-sig", errors="replace")
+    low = name.lower()
+    if low.endswith(".json"):
+        try:
+            yield from json_strings(json.loads(text))
+        except ValueError:
+            pass
+    elif low.endswith(".csv"):
+        for row in csv.reader(io.StringIO(text)):
+            yield from row
+    elif low.endswith(".xml"):
+        yield from re.split(r"<[^>]+>", text)
+    else:
+        yield from text.splitlines()
+
+
+def gov_folder_texts(folder):
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if name.upper() == "MANIFEST.JSON" or name.startswith("datagovtw_dataset") or not os.path.isfile(path):
             continue
-        best = max(trads, key=lambda t: freq.get(t, 0))
-        if best in big5 and freq.get(best, 0) > 0:
-            out[s_char] = best
-    with zipfile.ZipFile(io.BytesIO(unihan)) as z:
-        for line in z.read("Unihan_Variants.txt").decode("utf-8").splitlines():
-            fields = line.split("\t")
-            if len(fields) < 3 or fields[1] not in ("kSemanticVariant", "kZVariant"):
+        with open(path, "rb") as f:
+            data = f.read()
+        if name.endswith(".zip"):
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                for member in z.namelist():
+                    yield from file_texts(member, z.read(member))
+        else:
+            yield from file_texts(name, data)
+
+
+def moztw_texts(path):
+    with zipfile.ZipFile(path) as z:
+        for member in z.namelist():
+            if "/zh-TW/" in member and member.endswith(".txt") and "gpt-4" not in member:
+                yield from z.read(member).decode("utf-8", errors="replace").splitlines()
+
+
+def join_texts(folder):
+    """公共政策網路參與平臺 提點子 proposals (the proposer's name is left out)."""
+    for name in sorted(os.listdir(folder)):
+        if name.startswith("idea-") and name.endswith(".json"):
+            with open(os.path.join(folder, name), encoding="utf-8-sig") as f:
+                for idea in json.load(f):
+                    for key in ("標題", "提議內容", "利益與影響"):
+                        yield idea.get(key) or ""
+
+
+WIKI_DROP = [re.compile(p, re.S) for p in (
+    r"<!--.*?-->", r"<ref[^>]*/>", r"<ref.*?</ref>", r"\{\|.*?\|\}", r"-\{.*?\}-")]
+
+
+def wikinews_texts(path):
+    """Article text of a Wikinews dump; templates and markup are dropped."""
+    import bz2
+    import xml.etree.ElementTree as ET
+    ns = None
+    with bz2.open(path) as f:
+        for _, el in ET.iterparse(f):
+            tag = el.tag.rsplit("}", 1)[-1]
+            if tag != "page":
                 continue
-            src = chr(int(fields[0][2:], 16))
-            if src in big5 or src in out:
-                continue
-            for target in fields[2].split():
-                dst = chr(int(target.split("<")[0][2:], 16))
-                if dst in big5 and freq.get(dst, 0) > 0 and freq[dst] > freq.get(out.get(src, ""), -1):
-                    out[src] = dst
-    return out
+            ns = el.find("{*}ns")
+            text = el.find("{*}revision/{*}text")
+            if ns is not None and ns.text == "0" and text is not None and text.text \
+                    and not text.text.lstrip().upper().startswith("#REDIRECT"):
+                t = text.text
+                for rx in WIKI_DROP:
+                    t = rx.sub(" ", t)
+                while True:
+                    t2 = re.sub(r"\{\{[^{}]*\}\}", " ", t)
+                    if t2 == t:
+                        break
+                    t = t2
+                t = re.sub(r"\[\[(?:[^\]|]*:[^\]]*)\]\]", " ", t)  # Files and categories.
+                t = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", t)
+                yield t
+            el.clear()
+
+
+# (folder or file in the cache, region, description, licence)
+WRITTEN_SOURCES = [
+    ("tw-join", "tw", "公共政策網路參與平臺 提點子, 2025-2026 (National Development Council, join.gov.tw)", TW_LAW_LICENSE),
+    ("tw-text", "tw", "data.gov.tw press releases, newsletters, stories and recipes (see tw-text/MANIFEST.json)", TW_LAW_LICENSE),
+    ("tw-faq", "tw", "data.gov.tw FAQ datasets (see tw-faq/MANIFEST.json)", TW_LAW_LICENSE),
+    ("tw-tourism", "tw", "交通部觀光署 觀光資訊資料庫 (attractions, restaurants, events)", TW_LAW_LICENSE),
+    ("moztw/cc0-sentences-master.zip", "tw", "MozTW cc0-sentences, zh-TW (without the machine-generated gpt-4.txt)",
+     "CC0 1.0 (https://github.com/moztw/cc0-sentences)"),
+    ("wikinews-zh/zhwikinews-latest-pages-articles.xml.bz2", "tw",
+     "Chinese Wikinews, articles in Traditional script (https://zh.wikinews.org)", "CC BY 4.0, Wikinews contributors"),
+]
+
+
+def written_texts(rel, path):
+    if rel == "tw-join":
+        return join_texts(path)
+    if rel.startswith("moztw/"):
+        return moztw_texts(path)
+    if rel.startswith("wikinews-zh/"):
+        return wikinews_texts(path)
+    return gov_folder_texts(path)
 
 
 def main():
@@ -400,27 +383,17 @@ def main():
     notes.append(f"- rime-cantonese `essay-cantonese.txt` (word list) - {RIME_CANTONESE_URL}")
     notes.append(f"  - SHA-256: `{RIME_CANTONESE_SHA}`; License: {RIME_CANTONESE_LICENSE}")
 
-    # Literature: public-domain books, old forms changed to today's.
-    unihan, _ = fetch(UNIHAN_URL, cache, "unihan/Unihan-16.0.0.zip", UNIHAN_SHA)
-    everyday_counts = {}
-    for p, _ in everyday:
-        for ch in p:
-            everyday_counts[ch] = everyday_counts.get(ch, 0) + 1
-    variants = variant_map(unihan, os.path.join(root, "data", "sources", "table.txt"), everyday_counts)
-    convert = str.maketrans(variants)
-    literature, lit_heldout, lit_seen = [], [], set()
-    for book, title in {**LIT_HELDOUT, **LIT_BOOKS}.items():  # Held-out first: shared text stays out.
-        data, _ = fetch(GUTENBERG_URL.format(book), cache, f"gutenberg/txt/{book}.txt")
-        target = lit_heldout if book in LIT_HELDOUT else literature
-        for p in phrases(gutenberg_body(data).translate(convert)):
-            if len(p) >= 2 and p not in lit_seen:  # Some books are also split into parts.
-                lit_seen.add(p)
-                target.append(p)
-        notes.append(f"- Project Gutenberg #{book} {title}{' (held out)' if book in LIT_HELDOUT else ''} - "
-                     f"{GUTENBERG_URL.format(book)}")
-        notes.append(f"  - SHA-256: `{sha256(data)}`; License: {GUTENBERG_LICENSE}")
-    notes.append(f"- Unihan variant data, for old character forms - {UNIHAN_URL}")
-    notes.append(f"  - SHA-256: `{UNIHAN_SHA}`; License: {UNIHAN_LICENSE}")
+    # Word list with frequencies for the dictionary (ncj-dictbuild --corpus).
+    data, _ = fetch(MCBOPOMOFO_URL, cache, "mcbopomofo/phrase.occ", MCBOPOMOFO_SHA)
+    words = {}
+    for line in data.decode("utf-8").splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[1].isdigit() and int(fields[1]) > 0:
+            words[fields[0]] = max(words.get(fields[0], 0), int(fields[1]))
+    with open(os.path.join(args.out, "words.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("".join(f"{w}\t{n}\n" for w, n in words.items()))
+    notes.append(f"- McBopomofo `phrase.occ` (word list) - {MCBOPOMOFO_URL}")
+    notes.append(f"  - SHA-256: `{MCBOPOMOFO_SHA}`; License: {MCBOPOMOFO_LICENSE}")
 
     if not args.no_laws:
         data, _ = fetch(TW_LAW_URL, cache, "tw/ChLaw.json.zip")
@@ -435,6 +408,25 @@ def main():
             notes.append(f"- Hong Kong e-Legislation - {url}")
             notes.append(f"  - SHA-256: `{sha256(data)}`; License: {HK_LEG_LICENSE}")
 
+    # Modern written Chinese from local folders in the cache. Repeated texts
+    # (boilerplate, the same release in several feeds) are kept once.
+    written, text_seen = [], set()  # (phrase, region)
+    for rel, region, desc, lic in WRITTEN_SOURCES:
+        path = os.path.join(cache, rel)
+        if not os.path.exists(path):
+            continue
+        before = len(written)
+        for text in written_texts(rel, path):
+            text = text.strip()
+            key = hashlib.md5(text.encode("utf-8")).digest()
+            if len(text) < 2 or key in text_seen:
+                continue
+            text_seen.add(key)
+            written.extend((p, region) for p in written_phrases(text))
+        print(f"{rel}: {len(written) - before} phrases", flush=True)
+        notes.append(f"- {desc} - local folder `{rel}`")
+        notes.append(f"  - License: {lic}")
+
     # Held-out test text: a fixed share of the everyday phrases, chosen by hash
     # so the split never changes between runs.
     heldout, seen = [], set()
@@ -445,6 +437,20 @@ def main():
                 seen.add(p)
     held = set(seen)
     train = [p for p, _ in everyday if p not in held]
+    written_held, written_held_seen = [], set()
+    for p, region in written:
+        if len(p) >= 4 and p not in held and p not in written_held_seen \
+                and int(hashlib.md5(("w" + p).encode("utf-8")).hexdigest(), 16) % 100 < WRITTEN_HELDOUT_PERCENT:
+            written_held.append((p, region))
+            written_held_seen.add(p)
+    # Single characters are mostly date and number fragments (年, 月, 日);
+    # boilerplate (電話, 資料詳洽) is capped so it does not swamp the rest.
+    written_train, written_count = [], {}
+    for p, _ in written:
+        if len(p) >= 2 and p not in held and p not in written_held_seen:
+            written_count[p] = written_count.get(p, 0) + 1
+            if written_count[p] <= WRITTEN_MAX_REPEAT:
+                written_train.append(p)
     # Laws repeat boilerplate a lot; keep each law phrase once.
     law_lines, law_seen = [], set()
     for p in laws:
@@ -454,27 +460,28 @@ def main():
 
     with open(os.path.join(args.out, "train.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(train) + "\n")
+    with open(os.path.join(args.out, "written.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(written_train) + "\n")
+    with open(os.path.join(args.out, "heldout-written.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(p for p, _ in written_held) + "\n")
     with open(os.path.join(args.out, "laws.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(law_lines) + "\n")
-    literature = [p for p in literature if p not in held]
-    with open(os.path.join(args.out, "literature.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(literature) + "\n")
-    with open(os.path.join(args.out, "heldout-lit.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lit_heldout) + "\n")
     for name, keep in (("heldout.txt", ("tw", "hk")), ("heldout-tw.txt", ("tw",)), ("heldout-hk.txt", ("hk",))):
         with open(os.path.join(args.out, name), "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(p for p, region in heldout if region in keep) + "\n")
     notes += ["", "Attribution: Mozilla Common Voice contributors; Ministry of Justice, Taiwan (R.O.C.);",
+              "National Development Council and other Taiwan government agencies; MozTW contributors;",
+              "Wikinews contributors;",
               "Department of Justice, the Government of the Hong Kong Special Administrative Region (DATA.GOV.HK);",
               "K. K. Luke and May L.Y. Wong (HKCanCor); Tatoeba contributors; CanCLID (rime-cantonese);",
-              "Project Gutenberg volunteers; Unicode, Inc. (Unihan).", ""]
+              "Mengjuei Hsieh et al. (McBopomofo) and the libtabe authors.", ""]
     with open(os.path.join(args.out, "SOURCES.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(notes) + "\n")
 
     print(f"train: {len(train)} phrases, {sum(len(p) for p in train)} characters")
     print(f"laws: {len(law_lines)} phrases, {sum(len(p) for p in law_lines)} characters")
-    print(f"literature: {len(literature)} phrases, {sum(len(p) for p in literature)} characters "
-          f"({len(variants)} old forms mapped); heldout-lit: {len(lit_heldout)} phrases")
+    print(f"written: {len(written_train)} phrases, {sum(len(p) for p in written_train)} characters")
+    print(f"heldout-written: {len(written_held)} phrases, {sum(len(p) for p, _ in written_held)} characters")
     for region in ("tw", "hk"):
         part = [p for p, r in heldout if r == region]
         print(f"heldout-{region}: {len(part)} phrases, {sum(len(p) for p in part)} characters")

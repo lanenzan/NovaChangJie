@@ -30,6 +30,20 @@ bool IsAsciiPunct(char32_t c) {
            !(c >= 'A' && c <= 'Z');
 }
 
+// Ctrl+punctuation types the Chinese form whatever the punctuation mode is.
+const char16_t* CtrlPunctuation(const KeyInput& key) {
+    if (key.key != Key::Char || !key.ctrl || key.alt || key.shift) return nullptr;
+    switch (key.ch) {
+    case ',': return u"，";
+    case '.': return u"。";
+    case ';': return u"；";
+    case '\'': return u"、";
+    case '[': return u"【";
+    case ']': return u"】";
+    default: return nullptr;
+    }
+}
+
 }  // namespace
 
 char16_t Engine::RadicalFor(char letter) {
@@ -91,19 +105,30 @@ bool Engine::WouldConsume(const KeyInput& key) const {
 EngineOutput Engine::SetChinese(bool on) {
     EngineOutput out;
     if (on == chinese_) return out;
-    if (InPrefix())
-        out.commit = Output(PrefixText());
-    else if (IsComposing())
-        out.commit = SentenceText() + Output(Utf8ToUtf16(buffer_));
-    Reset();
-    chinese_ = on;
     out.modeChanged = true;
     out.consumed = true;
+    if (options_.sentenceMode) {
+        DropCode();
+        chinese_ = on;
+        return out;
+    }
+    if (InPrefix()) {
+        out.commit = Output(PrefixText());
+    } else if (IsComposing()) {
+        // The letters stay at the cursor, and so does the caret.
+        out.commit = SentenceText();
+        out.caretBack = LengthAfterCursor();
+        out.commit.insert(out.commit.size() - out.caretBack, Output(Utf8ToUtf16(buffer_)));
+    }
+    Reset();
+    chinese_ = on;
     return out;
 }
 
 EngineOutput Engine::Process(const KeyInput& key, int64_t now) {
     if (!chinese_) {
+        // English typed after an unsent sentence joins it.
+        if (options_.sentenceMode && !slots_.empty()) return ProcessSentence(key, now);
         EngineOutput out;
         if (fullShape_ && !key.ctrl && !key.alt) {
             if (key.key == Key::Space) {
@@ -114,6 +139,18 @@ EngineOutput Engine::Process(const KeyInput& key, int64_t now) {
                 out.commit = ToFullWidth(std::u16string(1, static_cast<char16_t>(key.ch)));
             }
         }
+        return out;
+    }
+    if (const char16_t* punct = CtrlPunctuation(key)) {
+        EngineOutput out;
+        out.consumed = true;
+        if (options_.sentenceMode) {
+            DropCode();
+        } else {
+            if (!buffer_.empty() && !candidates_.empty()) CommitCandidate(selection_, now, out);
+            Reset();
+        }
+        TypeLiteral(punct, now, out);
         return out;
     }
     if (InPrefix()) return ProcessPrefix(key, now);
@@ -161,8 +198,20 @@ EngineOutput Engine::ProcessIdle(const KeyInput& key, int64_t now) {
 }
 
 EngineOutput Engine::ProcessAssociation(const KeyInput& key, int64_t now) {
-    // Shift+1..9 picks a word continuation; Esc dismisses; anything else
-    // dismisses the list and is handled as a normal key.
+    // Shift+1..9 picks a word continuation; PageUp/PageDown turn the page of a
+    // longer list; Esc dismisses; anything else dismisses the list and is
+    // handled as a normal key.
+    if ((key.key == Key::PageUp || key.key == Key::PageDown) && !key.shift && !key.ctrl && !key.alt &&
+        PageCount() > 1) {
+        const size_t page = CurrentPage();
+        if (key.key == Key::PageDown)
+            SetPage(page + 1);  // Stays on the last page.
+        else if (page > 0)
+            SetPage(page - 1);
+        EngineOutput out;
+        out.consumed = true;
+        return out;
+    }
     if (key.key == Key::Escape && !key.ctrl && !key.alt) {
         Reset();
         EngineOutput out;
@@ -195,8 +244,7 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
             CommitCandidate(selection_, now, out);
         } else if (!options_.quick) {
             // 倉頡: a code with no character is a typo. Beep and drop it.
-            ClearComposition();
-            out.beep = true;
+            FailCode(out);
         }
         return out;
     case Key::Enter:
@@ -249,10 +297,7 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
         return out;
     }
     if (key.ch == '*') {
-        if (buffer_.size() < kMaxBuffer) {
-            buffer_ += '*';
-            Recompute();
-        }
+        AppendKey('*', now, out);
         return out;
     }
     if (key.digit >= 0 && !key.shift) {
@@ -289,6 +334,16 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
 
 void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
     size_t letters = static_cast<size_t>(std::count_if(buffer_.begin(), buffer_.end(), IsCodeLetter));
+    // Z only starts symbol codes, so after another key it can be a wildcard.
+    if (c == 'z' && options_.zWildcard && !buffer_.empty() && buffer_.front() != 'z' && letters < MaxCodeLetters())
+        c = '*';
+    if (c == '*') {
+        if (buffer_.size() >= kMaxBuffer) return;
+        buffer_ += c;
+        Recompute();
+        CompleteQuickCode(now, out);
+        return;
+    }
     if (letters >= MaxCodeLetters() || buffer_.size() >= kMaxBuffer) {
         // 速成 always places the character when a third key starts the next one.
         if (!(options_.autoCommitOnOverflow || options_.quick) || candidates_.empty()) return;
@@ -303,6 +358,8 @@ void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
     association_ = false;
     buffer_ += c;
     Recompute();
+    CompleteQuickCode(now, out);
+    if (buffer_.empty()) return;
     if (options_.autoCommitUnique && AutoCommitAllowed()) {
         if (options_.sentenceMode) {
             InsertCandidate(0, false);
@@ -313,6 +370,34 @@ void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
             out.commit = before + out.commit;
         }
     }
+}
+
+void Engine::CompleteQuickCode(int64_t now, EngineOutput& out) {
+    // With the list shown while typing, the user picks from it instead.
+    if (!options_.quick || !options_.sentenceMode || options_.codeCandidates || buffer_.size() < kMaxQuickLetters) return;
+    if (candidates_.empty()) {
+        FailCode(out);
+    } else {
+        InsertCandidate(selection_, false);
+        AfterInsert(now, out);
+    }
+}
+
+void Engine::FailCode(EngineOutput& out) {
+    out.failed = CodeText();
+    out.beep = true;
+    DropCode();
+}
+
+void Engine::DropCode() {
+    buffer_.clear();
+    prefix_ = Prefix::None;
+    prefixCode_.clear();
+    candidates_.clear();
+    association_ = false;
+    selecting_ = false;
+    exactCount_ = 0;
+    selection_ = 0;
 }
 
 bool Engine::AutoCommitAllowed() const {
@@ -378,10 +463,11 @@ void Engine::Recompute() {
         s.group = group;
         s.weight = e.weight;
         s.order = e.order;
-        if (group == 3 && options_.showCodeHints && code.size() > buffer_.size())
-            s.cand.hint = std::string(code.substr(buffer_.size()));
+        s.cand.predicted = group == 3;
+        if (s.cand.predicted && options_.codeHints != CodeHints::None)
+            s.cand.hint = std::string(options_.codeHints == CodeHints::Full ? code : code.substr(buffer_.size()));
         // A wildcard match shows its full code, e.g. 合 [人一口] (倉頡 only).
-        if (wildcard && !options_.quick) s.cand.hint = "[" + std::string(code) + "]";
+        if (wildcard && !options_.quick && options_.codeHints != CodeHints::None) s.cand.hint = "[" + std::string(code) + "]";
         list.push_back(std::move(s));
     };
 
@@ -533,21 +619,6 @@ EngineOutput Engine::Select(size_t index, int64_t now) {
     } else {
         CommitCandidate(index, now, out);
     }
-    return out;
-}
-
-EngineOutput Engine::CommitSelection(int64_t now) {
-    EngineOutput out;
-    out.consumed = IsComposing();
-    if (InPrefix()) {
-        if (prefix_ != Prefix::Menu && !candidates_.empty()) CommitPrefix(selection_, now, out);
-    } else if (options_.sentenceMode && IsComposing()) {
-        if (!buffer_.empty() && !candidates_.empty()) InsertCandidate(selection_, selection_ != 0);
-        CommitSentence(now, out, false);
-    } else if (IsComposing() && !candidates_.empty()) {
-        CommitCandidate(selection_, now, out);
-    }
-    Reset();
     return out;
 }
 

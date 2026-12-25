@@ -55,10 +55,23 @@ void OpenWithShell(std::wstring const& path) {
 
 bool ActivateExisting(wchar_t const* title) {
     HWND existing = FindWindowW(nullptr, title);
+    if (!existing) existing = FindWindowW(nullptr, (std::wstring(title) + kUnsavedMark).c_str());
     if (!existing) return false;
     if (IsIconic(existing)) ShowWindow(existing, SW_RESTORE);
     SetForegroundWindow(existing);
     return true;
+}
+
+void RaiseInputPad(HWND pad) {
+    if (!pad) {
+        EnumWindows([](HWND hwnd, LPARAM result) -> BOOL {
+            if (!GetPropW(hwnd, kInputPadProp)) return TRUE;
+            *reinterpret_cast<HWND*>(result) = hwnd;
+            return FALSE;
+        }, reinterpret_cast<LPARAM>(&pad));
+        if (!pad) return;
+    }
+    SetWindowPos(pad, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
 }  // namespace NovaUi

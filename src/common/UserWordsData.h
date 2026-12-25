@@ -1,5 +1,4 @@
-// NovaChangJie - data behind the 使用者造詞工具, shared by the classic Win32
-// tool and the WinUI settings app.
+// NovaChangJie - data behind the 使用者造詞工具 of the settings app.
 //
 // 使用者造詞 is %APPDATA%\NovaChangJie\user_phrases.txt, lines
 // "word [shortcut] [@5:code,..] [@3:code,..]" (see UserModel.h).
@@ -33,7 +32,6 @@ struct UserWord {
 class CodeTable {
 public:
     bool Load(const std::wstring& dictPath);
-    bool Loaded() const { return dict_.IsLoaded(); }
     const std::vector<std::string>* Codes(char32_t cp, bool cj3) const;
 
 private:

@@ -28,7 +28,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Image x:Name="TitleIcon" Width="16" Height="16" VerticalAlignment="Center" />
-            <TextBlock x:Name="TitleText" Grid.Column="1" Text="NovaChangJie 使用者造詞工具" VerticalAlignment="Center"
+            <TextBlock x:Name="TitleText" Grid.Column="1" Text="Nova 新倉頡 使用者造詞工具" VerticalAlignment="Center"
                        Style="{StaticResource CaptionTextBlockStyle}" />
         </Grid>
 
@@ -82,7 +82,7 @@
         </Grid>
 
         <!-- 使用者造詞 / 常用新詞 -->
-        <SelectorBar x:Name="Views" Grid.Row="2" Margin="12,4,0,0" SelectionChanged="Views_SelectionChanged">
+        <SelectorBar Grid.Row="2" Margin="12,4,0,0" SelectionChanged="Views_SelectionChanged">
             <SelectorBarItem x:Name="UserViewItem" Text="使用者造詞" IsSelected="True" />
             <SelectorBarItem x:Name="LearnedViewItem" Text="常用新詞" />
         </SelectorBar>

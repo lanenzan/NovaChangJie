@@ -5,8 +5,10 @@
 
 namespace NovaUi {
 
-inline constexpr wchar_t kSettingsTitle[] = L"NovaChangJie 星倉頡 設定";
-inline constexpr wchar_t kUserWordsTitle[] = L"NovaChangJie 使用者造詞工具";
+inline constexpr wchar_t kSettingsTitle[] = L"Nova 新倉頡 設定";
+inline constexpr wchar_t kUserWordsTitle[] = L"Nova 新倉頡 使用者造詞工具";
+inline constexpr wchar_t kUnsavedMark[] = L" *";  // Follows the title while there are unsaved changes.
+inline constexpr wchar_t kPadTitle[] = L"輸入法整合器";  // Followed by the page.
 
 // This program's folder and <install dir>\ (this program is in <install dir>\ui\).
 std::wstring AppDir();
@@ -20,6 +22,10 @@ void SetupWindow(winrt::Microsoft::UI::Xaml::Window const& window,
 void OpenWithShell(std::wstring const& path);
 // Brings an already open window of another instance to the front.
 bool ActivateExisting(wchar_t const* title);
+// Puts the 輸入法整合器 above all other windows, without the focus; by default the
+// one of another process, found by its window property.
+inline constexpr wchar_t kInputPadProp[] = L"NovaChangJieInputPad";
+void RaiseInputPad(HWND pad = nullptr);
 
 inline winrt::hstring H(std::u16string const& s) {
     return winrt::hstring(reinterpret_cast<wchar_t const*>(s.data()), static_cast<uint32_t>(s.size()));

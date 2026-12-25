@@ -26,7 +26,6 @@ public:
     bool Load(const void* data, size_t size, std::string* error = nullptr);
     bool IsLoaded() const { return header_ != nullptr; }
 
-    uint32_t EntryCount() const { return entryCount_; }
     const DictEntry& Entry(uint32_t id) const { return entries_[id]; }
     std::u16string_view Text(const DictEntry& e) const;
     std::u16string_view Simplified(const DictEntry& e) const;  // Empty if same.

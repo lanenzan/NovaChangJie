@@ -88,17 +88,24 @@ public:
     void SetCandidateSelection(size_t index);
     void ChangePage(long delta);
     void CancelComposition();
+    // The user is leaving the text field: keeps the converted sentence in the
+    // document, drops a half-typed code and ends the composition.
+    void FinishComposition();
     void ToggleChinese();
     void ToggleFullShape();
     void ToggleChinesePunct();
     void ToggleSimplified();
     void OpenSettings();
     void OpenUserPhrases();
+    void OpenInputPad();
+    // The application's top-level window that is being typed into, or null.
+    HWND DocumentWindow() const;
+    // 「不再顯示此提示」 in the 傳統模式 balloon for the ` key.
+    void DisablePrefixHints();
     const Engine& GetEngine() const { return engine_; }
     bool IsQuick() const { return quick_; }
     bool IsSecureMode() const { return (activateFlags_ & TF_TMAE_SECUREMODE) != 0; }
     ITfThreadMgr* ThreadMgr() const { return threadMgr_.Get(); }
-    TfClientId ClientId() const { return clientId_; }
 
 private:
     TextService();
@@ -119,11 +126,24 @@ private:
 
     // Edit-session helpers; `ec` must be a read/write cookie.
     bool StartComposition(TfEditCookie ec, ITfContext* pic);
-    void SetCompositionText(TfEditCookie ec, ITfContext* pic, const std::u16string& text, size_t caret);
-    void CommitText(TfEditCookie ec, ITfContext* pic, const std::u16string& text);
+    // What the composition shows, with the caret and the highlighted block
+    // (傳統模式) as UTF-16 offsets.
+    struct InlineText {
+        std::u16string text;
+        size_t caret = 0;
+        size_t highlightStart = 0;
+        size_t highlightLength = 0;
+        // What the highlighted part is: the radicals being typed, the
+        // 傳統模式 block, or a code with no character.
+        enum class Kind { Code, Target, Error } kind = Kind::Target;
+    };
+    InlineText MakeInlineText() const;
+    void SetCompositionText(TfEditCookie ec, ITfContext* pic, const InlineText& in);
+    // Redraws the composition after the selection or page changed.
+    void RefreshComposition();
+    // Leaves the caret `caretBack` UTF-16 units before the end of `text`.
+    void CommitText(TfEditCookie ec, ITfContext* pic, const std::u16string& text, size_t caretBack);
     void EndComposition(TfEditCookie ec, bool clearText);
-    // Clears and ends the composition from outside an edit session.
-    void AbandonComposition();
     bool GetAnchorRect(TfEditCookie ec, ITfContext* pic, RECT* rc);
     void UpdateCandidateWindow(const RECT* anchor);
     void RepositionCandidateWindow(ITfContext* pic);
@@ -157,10 +177,15 @@ private:
     bool keySinkAdvised_ = false;
     bool functionProviderAdvised_ = false;
     bool updatingCompartments_ = false;
+    bool modeSettled_ = false;  // A text field has had the focus: see OnChange().
 
     ComPtr<ITfComposition> composition_;
     ComPtr<ITfContext> compositionContext_;
+    size_t compositionCaret_ = 0;  // Caret inside the composition, for placing the candidate window.
     TfGuidAtom inputAttributeAtom_ = TF_INVALID_GUIDATOM;
+    TfGuidAtom targetAttributeAtom_ = TF_INVALID_GUIDATOM;
+    TfGuidAtom errorAttributeAtom_ = TF_INVALID_GUIDATOM;
+    TfGuidAtom codeAttributeAtom_ = TF_INVALID_GUIDATOM;
 
     Engine engine_;
     LmClient lm_;  // Neural re-ranking by the NovaChangJieLM helper, if running.
@@ -171,6 +196,9 @@ private:
     ComPtr<LangBarButton> langBarButton_;
 
     bool quick_ = false;  // The 速成 profile is active.
+    // A code with no character, shown in red until the next key (inline, or
+    // in the 傳統模式 reading box).
+    std::u16string failedReading_;
     bool shiftPending_ = false;
     ULONGLONG shiftDownTick_ = 0;
 };

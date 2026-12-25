@@ -6,7 +6,10 @@
 //     characters for all of them with a word lattice, so 'a' becomes 日 or 曰
 //     depending on the words it forms with its neighbours.
 //   * ←/→ move the cursor, ↓ lists words and characters at the cursor,
-//     Enter (or Space with no code typed) commits the whole sentence.
+//     ↑ changes the character at the cursor to its next choice, and Enter
+//     commits the whole sentence.
+//   * Spaces, punctuation, digits and English typed after it join the
+//     sentence (see spaceCommits and punctuationCommits).
 //   * Sentences longer than kMaxSentence commit their leading words.
 #include <algorithm>
 #include <cmath>
@@ -25,6 +28,7 @@ constexpr size_t kMaxAssocScan = 4000;  // Words scanned per first character.
 constexpr size_t kMaxSlotWords = 40;  // Word choices listed at a slot.
 constexpr double kLearnedBonus = 3.0;  // Recently used words win close calls.
 constexpr double kLearnedPairBonus = 3.0;  // So do word pairs the user has typed.
+constexpr double kUserWordScore = -5.0;  // log P of a user word in 速成: like a very common word.
 constexpr double kNeuralWeight = 0.75;  // Neural log-probability added to the lattice score (tuned with ncj-eval).
 
 // Hard-coded rule: Cantonese characters that share a code with a common
@@ -76,11 +80,20 @@ std::u16string Engine::SentenceText() const {
     return out;
 }
 
-std::u16string Engine::CompositionText() const {
-    if (InPrefix()) return PrefixText();
+std::u16string Engine::CodeText() const {
     std::u16string code;
     for (char c : buffer_) code += options_.showLetters && c != '*' ? static_cast<char16_t>(c) : RadicalFor(c);
-    if (slots_.empty()) return code;
+    return code;
+}
+
+std::u16string Engine::ReadingText() const { return InPrefix() ? PrefixText() : CodeText(); }
+
+std::u16string Engine::CompositionText() const {
+    return CompositionText(ReadingText());
+}
+
+std::u16string Engine::CompositionText(std::u16string_view code) const {
+    if (slots_.empty()) return std::u16string(code);
     std::u16string out;
     for (size_t i = 0; i < converted_.size(); ++i) {
         if (i == cursor_) out += code;
@@ -91,10 +104,13 @@ std::u16string Engine::CompositionText() const {
 }
 
 size_t Engine::CaretOffset() const {
-    if (InPrefix()) return PrefixText().size();
+    return CaretOffset(ReadingText().size());  // Radicals and letters are all BMP.
+}
+
+size_t Engine::CaretOffset(size_t codeLength) const {
     size_t offset = 0;
     for (size_t i = 0; i < cursor_ && i < converted_.size(); ++i) offset += ToOutputText(converted_[i]).size();
-    return offset + buffer_.size();  // Radicals and letters are all BMP.
+    return offset + codeLength;
 }
 
 bool Engine::CandidatesVisible() const {
@@ -136,18 +152,21 @@ bool Engine::MakeSlot(const std::string& code, const std::u16string& fixed, Slot
     if (dict_ && !code.empty()) {
         const bool wildcard = code.find('*') != std::string::npos;
         std::unordered_set<std::u16string> seen;
-        auto add = [&](const DictEntry& entry) {
+        auto add = [&](const DictEntry& entry, std::string_view matched = {}) {
             if (!AllowedByCharset(entry)) return;
             std::u16string text(dict_->Text(entry));
-            if (seen.insert(text).second) slot->choices.push_back({std::move(text), entry.weight, dict_->EntryId(entry)});
+            if (seen.insert(text).second)
+                slot->choices.push_back({std::move(text), entry.weight, dict_->EntryId(entry), std::string(matched)});
         };
         if (wildcard) {
             // Every matching character stays a choice, so the conversion can
             // pick the one that forms a word with its neighbours.
             for (IndexId idx : CharIndices()) {
                 auto [b, e] = dict_->All(idx);
-                for (auto it = b; it != e; ++it)
-                    if (WildcardMatch(code, CodeView(it->code))) add(dict_->Entry(it->entry));
+                for (auto it = b; it != e; ++it) {
+                    std::string_view full = CodeView(it->code);
+                    if (WildcardMatch(code, full)) add(dict_->Entry(it->entry), full);
+                }
             }
         } else {
             for (IndexId idx : CharIndices()) {
@@ -162,7 +181,7 @@ bool Engine::MakeSlot(const std::string& code, const std::u16string& fixed, Slot
     }
     if (!fixed.empty() &&
         std::none_of(slot->choices.begin(), slot->choices.end(), [&](const SlotChoice& c) { return c.text == fixed; }))
-        slot->choices.push_back({fixed, CharWeight(fixed), CharEntry(fixed)});
+        slot->choices.push_back({fixed, CharWeight(fixed), CharEntry(fixed), {}});
     return !slot->choices.empty();
 }
 
@@ -175,7 +194,7 @@ void Engine::InsertCandidate(size_t index, bool explicitChoice) {
         // A wildcard code: leave the choice among its matches to the conversion.
         Slot s;
         if (MakeSlot(buffer_, {}, &s)) added.push_back(std::move(s));
-    } else if (c.kind == Candidate::Kind::Char && !explicitChoice && c.hint.empty()) {
+    } else if (c.kind == Candidate::Kind::Char && !explicitChoice && !c.predicted) {
         // Leave the choice to the conversion.
         Slot s;
         if (MakeSlot(buffer_, {}, &s)) added.push_back(std::move(s));
@@ -200,6 +219,27 @@ void Engine::InsertCandidate(size_t index, bool explicitChoice) {
     selection_ = 0;
     exactCount_ = 0;
     Convert();
+}
+
+void Engine::InsertLiteral(std::u16string_view text) {
+    // Keep the characters as shown: the new neighbour must not change them.
+    for (size_t i = 0; i < slots_.size() && i < converted_.size(); ++i) slots_[i].fixed = converted_[i];
+    for (const std::u16string& ch : SplitChars(text)) {
+        Slot s;
+        if (!MakeSlot({}, ch, &s)) continue;
+        slots_.insert(slots_.begin() + static_cast<long>(cursor_), std::move(s));
+        ++cursor_;
+    }
+    Convert();
+}
+
+void Engine::TypeLiteral(std::u16string_view text, int64_t now, EngineOutput& out) {
+    if (options_.sentenceMode) {
+        InsertLiteral(text);
+        AfterInsert(now, out);
+    } else {
+        out.commit += text;
+    }
 }
 
 void Engine::AfterInsert(int64_t now, EngineOutput& out) {
@@ -264,6 +304,37 @@ std::vector<Engine::WordMatch> Engine::MatchWords(size_t start, bool useFixed, s
     return out;
 }
 
+std::vector<std::u16string> Engine::MatchUserWords(size_t start, bool useFixed) const {
+    if (!options_.quick || !user_ || !dict_) return {};
+    const size_t n = slots_.size();
+    // Every character with the slot's code, built on first use: the slot's
+    // own choices leave out rare ones, which user words often have.
+    std::vector<std::unordered_set<char32_t>> allowedSets(n);
+    std::vector<bool> built(n, false);
+    auto allowed = [&](size_t i, char32_t cp) {
+        const Slot& s = slots_[i];
+        if (useFixed && !s.fixed.empty()) return FirstCodePoint(s.fixed) == cp;
+        if (!built[i]) {
+            for (const SlotChoice& c : s.choices) allowedSets[i].insert(FirstCodePoint(c.text));
+            for (IndexId idx : CharIndices()) {
+                auto [b, e] = dict_->Exact(idx, s.code);
+                for (auto it = b; it != e; ++it) allowedSets[i].insert(FirstCodePoint(dict_->Text(dict_->Entry(it->entry))));
+            }
+            built[i] = true;
+        }
+        return allowedSets[i].count(cp) != 0;
+    };
+    return user_->FindUserWords([&](std::u16string_view word) {
+        size_t pos = 0, length = 0;
+        while (pos < word.size()) {
+            char32_t cp = NextCodePoint(word, pos);
+            if (start + length >= n || !allowed(start + length, cp)) return false;
+            ++length;
+        }
+        return length >= 2;
+    });
+}
+
 void Engine::Convert() {
     const size_t n = slots_.size();
     converted_.assign(n, {});
@@ -314,6 +385,13 @@ void Engine::Convert() {
     };
     auto makeStep = [&](uint32_t entry, size_t length, std::u16string text, uint32_t weight) {
         Step st{entry, length, std::move(text), std::log(static_cast<double>(weight) + 1.0) - kLogCorpus, false};
+        // Characters people actually type are in Big5 or HKSCS; the rest
+        // (rare variants, simplified-only forms like 达) only win when nothing
+        // else fits.
+        if (entry != UINT32_MAX) {
+            const uint16_t flags = dict_->Entry(entry).flags;
+            if ((flags & kEntryHan) && !(flags & (kEntryBig5 | kEntryHkscs))) st.score -= options_.outsideBig5Penalty;
+        }
         if (learned && user_->Lookup(st.text, nullptr)) {
             st.used = true;
             st.score += kLearnedBonus;
@@ -334,6 +412,12 @@ void Engine::Convert() {
         for (const WordMatch& m : MatchWords(i, true, options_.sentenceFirstChars))
             next.push_back(makeStep(dict_->EntryId(*m.entry), m.length, std::u16string(dict_->Text(*m.entry)),
                                        m.entry->weight));
+        for (std::u16string& word : MatchUserWords(i, true)) {
+            const size_t length = CodePoints(word).size();
+            Step st = makeStep(UINT32_MAX, length, std::move(word), 0);
+            st.score = kUserWordScore + (st.used ? kLearnedBonus : 0.0);
+            next.push_back(std::move(st));
+        }
 
         for (int h : ending[i]) {
             const Hyp prev = hyps[h];
@@ -412,6 +496,15 @@ void Engine::OpenSlotCandidates() {
         return a.entry->weight > b.entry->weight;
     });
     std::unordered_set<std::u16string> seen;
+    for (std::u16string& word : MatchUserWords(p, false)) {  // The user's own words first.
+        if (!seen.insert(word).second) continue;
+        Candidate c;
+        c.source = std::move(word);
+        c.text = ToOutputText(c.source);
+        c.kind = Candidate::Kind::UserPhrase;
+        c.span = CodePoints(c.source).size();
+        candidates_.push_back(std::move(c));
+    }
     for (const WordMatch& m : words) {
         if (candidates_.size() >= kMaxSlotWords) break;
         Candidate c;
@@ -437,6 +530,8 @@ void Engine::OpenSlotCandidates() {
         c.source = ch.text;
         c.text = ToOutputText(ch.text);
         c.code = slots_[p].code;
+        // As in the list shown while typing: a wildcard match shows its full code.
+        if (!ch.code.empty() && !options_.quick && options_.codeHints != CodeHints::None) c.hint = "[" + ch.code + "]";
         c.kind = Candidate::Kind::Char;
         candidates_.push_back(std::move(c));
     }
@@ -462,6 +557,22 @@ void Engine::OpenSlotCandidates() {
     if (!find(span, current) && span > 1) find(1, converted_[p]);
     selecting_ = !candidates_.empty();
     selectPos_ = p;
+}
+
+void Engine::SwitchCharacter() {
+    OpenSlotCandidates();
+    if (!selecting_) return;
+    size_t next = candidates_.size();
+    bool found = false;
+    for (size_t i = 0; i < candidates_.size() && next == candidates_.size(); ++i) {
+        if (candidates_[i].span != 1) continue;
+        if (found) next = i;
+        found = found || candidates_[i].source == converted_[selectPos_];
+    }
+    if (next == candidates_.size()) return;  // All seen: leave the list open.
+    slots_[selectPos_].fixed = candidates_[next].source;
+    DropCode();
+    Convert();
 }
 
 void Engine::ChooseSlotCandidate(size_t index) {
@@ -490,6 +601,12 @@ void Engine::CommitSentence(int64_t now, EngineOutput& out, bool associate) {
     if (associate && options_.association && !last.empty()) ShowAssociations(last);
 }
 
+std::u16string Engine::Finish(int64_t now) {
+    EngineOutput out;
+    CommitSentence(now, out, false);
+    return out.commit;
+}
+
 void Engine::CommitLeading(size_t minSlots, int64_t now, EngineOutput& out) {
     // Commit whole words from the start until at least `minSlots` are gone.
     size_t count = 0;
@@ -512,9 +629,12 @@ void Engine::CommitLeading(size_t minSlots, int64_t now, EngineOutput& out) {
 
 void Engine::RecordSegments(size_t count, int64_t now) {
     // Each word, and each pair of neighbouring words as "word word".
+    // Punctuation and the like (InsertLiteral) has no code and is not learned.
+    auto learnable = [&](size_t i) { return !slots_[segments_[i].start].code.empty(); };
     for (size_t i = 0; i < count && i < segments_.size(); ++i) {
+        if (!learnable(i)) continue;
         user_->Record(segments_[i].text, now);
-        if (i > 0) user_->Record(segments_[i - 1].text + u' ' + segments_[i].text, now);
+        if (i > 0 && learnable(i - 1)) user_->Record(segments_[i - 1].text + u' ' + segments_[i].text, now);
     }
 }
 
@@ -546,6 +666,8 @@ EngineOutput Engine::ProcessSentence(const KeyInput& key, int64_t now) {
             candidates_.clear();
             return out;
         case Key::Space:
+        case Key::Backspace:
+            return out;  // Only Enter, a number or the mouse chooses.
         case Key::Enter:
             ChooseSlotCandidate(selection_);
             return out;
@@ -555,12 +677,11 @@ EngineOutput Engine::ProcessSentence(const KeyInput& key, int64_t now) {
         case Key::PageDown:
         case Key::Tab: MoveSelection(page); return out;
         case Key::Left:
-        case Key::Right:
-            if (!vertical) {
-                MoveSelection(key.key == Key::Left ? -1 : 1);
-                return out;
-            }
-            break;
+        case Key::Right: {
+            const long step = !vertical ? 1 : PageCount() > 1 ? page : 0;
+            MoveSelection(key.key == Key::Left ? -step : step);
+            return out;
+        }
         default:
             break;
         }
@@ -574,6 +695,7 @@ EngineOutput Engine::ProcessSentence(const KeyInput& key, int64_t now) {
             MoveSelection(key.ch == '-' ? -page : page);
             return out;
         }
+        if (key.key == Key::Char) return out;  // Choose or press Esc before typing on.
         selecting_ = false;  // Any other key closes the list and acts normally.
         candidates_.clear();
         selection_ = 0;
@@ -587,26 +709,12 @@ EngineOutput Engine::ProcessSentence(const KeyInput& key, int64_t now) {
             if (!candidates_.empty()) {
                 InsertCandidate(selection_, selection_ != 0);
                 AfterInsert(now, out);
-            } else if (!options_.quick) {
-                // 倉頡: a code with no character is a typo. Beep and drop it,
-                // keeping the sentence typed so far.
-                buffer_.clear();
-                selection_ = 0;
-                if (slots_.empty()) Reset();
-                out.beep = true;
+            } else {
+                FailCode(out);  // A code with no character is a typo.
             }
             return out;
         case Key::Enter:
-            if (!candidates_.empty()) {
-                InsertCandidate(selection_, selection_ != 0);
-                CommitSentence(now, out, true);
-            } else {
-                std::u16string letters = Output(Utf8ToUtf16(buffer_));
-                buffer_.clear();
-                CommitSentence(now, out, false);
-                out.commit += letters;
-            }
-            return out;
+            return out;  // The code has to be finished first.
         case Key::Escape:
             buffer_.clear();
             candidates_.clear();
@@ -623,17 +731,7 @@ EngineOutput Engine::ProcessSentence(const KeyInput& key, int64_t now) {
             }
             return out;
         case Key::Down:
-            if (!listShown) {
-                // ↓ while typing: place the character, then list its choices.
-                if (!candidates_.empty()) {
-                    InsertCandidate(selection_, false);
-                    size_t placed = cursor_ ? cursor_ - 1 : 0;
-                    cursor_ = placed;
-                    OpenSlotCandidates();
-                    cursor_ = placed + 1;
-                }
-                return out;
-            }
+            if (!listShown) return out;
             MoveSelection(vertical ? 1 : page);
             return out;
         case Key::Up: if (listShown) MoveSelection(vertical ? -1 : -page); return out;
@@ -655,10 +753,7 @@ EngineOutput Engine::ProcessSentence(const KeyInput& key, int64_t now) {
             return out;
         }
         if (key.ch == '*') {
-            if (buffer_.size() < kMaxBuffer) {
-                buffer_ += '*';
-                Recompute();
-            }
+            AppendKey('*', now, out);
             return out;
         }
         if (listShown && key.digit >= 0 && !key.shift) {
@@ -675,14 +770,17 @@ EngineOutput Engine::ProcessSentence(const KeyInput& key, int64_t now) {
             return out;
         }
         if (key.ch == 0) return out;
-        // Anything else typed: place the character, commit, then type the key.
-        if (!candidates_.empty()) InsertCandidate(selection_, selection_ != 0);
-        buffer_.clear();
+        DropCode();  // Anything else typed replaces the half-typed code.
     } else {
         // Only converted characters: edit the sentence.
         const size_t n = slots_.size();
         switch (key.key) {
         case Key::Space:
+            if (options_.spaceCommits && chinese_)
+                CommitSentence(now, out, true);
+            else
+                TypeLiteral(fullShape_ ? u"\u3000" : u" ", now, out);
+            return out;
         case Key::Enter:
             CommitSentence(now, out, true);
             return out;
@@ -709,26 +807,40 @@ EngineOutput Engine::ProcessSentence(const KeyInput& key, int64_t now) {
         case Key::Down:
             OpenSlotCandidates();
             return out;
+        case Key::Up:
+            SwitchCharacter();
+            return out;
         case Key::Char:
             break;
         default:
-            return out;  // Up, PageUp/Down, Tab: nothing to do.
+            return out;  // PageUp/Down, Tab: nothing to do.
         }
-        if (key.letter && !key.shift) {
+        if (chinese_ && key.letter && !key.shift) {
             AppendKey(key.letter, now, out);
             return out;
         }
         if (key.ch == 0) return out;
     }
 
-    // Commit the sentence, then handle the key as if nothing was composed.
-    CommitSentence(now, out, false);
-    EngineOutput rest = ProcessIdle(key, now);
-    if (rest.consumed) {
-        out.commit += rest.commit;
-    } else {
-        AppendCodePoint(out.commit, key.ch);
+    if (chinese_ && key.ch == kPrefixKey) {
+        EnterPrefix(Prefix::Menu);
+        return out;
     }
+    std::u16string typed;
+    if (chinese_) typed = ProcessIdle(key, now).commit;
+    if (typed.empty()) {
+        AppendCodePoint(typed, key.ch);
+        typed = Output(typed);
+    }
+    if (slots_.empty()) {  // Only the half-typed code was there.
+        out.commit = typed;
+        return out;
+    }
+    TypeLiteral(typed, now, out);
+    constexpr std::u16string_view kSentenceEnds = u"，。；？！,.;?!";
+    if (options_.punctuationCommits && chinese_ && typed.size() == 1 &&
+        kSentenceEnds.find(typed[0]) != std::u16string_view::npos)
+        CommitSentence(now, out, false);
     return out;
 }
 

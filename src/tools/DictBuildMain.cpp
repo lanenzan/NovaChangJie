@@ -1,16 +1,14 @@
 // ncj-dictbuild: compile character table + word corpus into nova.dict.
 //
-//   ncj-dictbuild --table table.txt [--corpus essay.txt] [--min-weight N]
+//   ncj-dictbuild --table table.txt [--corpus words.txt] [--min-weight N]
 //                 [--max-chars N] [[--weight W] --text phrases.txt ...]
-//                 [--min-pairs N] [--extra-words words.txt [--extra-scale S]]
+//                 [--min-pairs N] [--extra-words extra.txt [--extra-scale S]]
 //                 --out nova.dict
 //
 // --text adds running text for the word pair model; --weight W counts the
 // following --text files W times (default 1). --extra-words adds words the
 // dictionary lacks from a second word list (weights times S, default 0.1).
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <string>

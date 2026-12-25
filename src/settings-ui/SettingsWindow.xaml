@@ -17,11 +17,11 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Image x:Name="TitleIcon" Width="16" Height="16" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="NovaChangJie 星倉頡 設定" VerticalAlignment="Center"
+            <TextBlock Grid.Column="1" Text="Nova 新倉頡 設定" VerticalAlignment="Center"
                        Style="{StaticResource CaptionTextBlockStyle}" />
         </Grid>
 
-        <NavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed"
+        <NavigationView Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False" IsPaneToggleButtonVisible="False" OpenPaneLength="220"
                         SelectionChanged="Nav_SelectionChanged">
             <NavigationView.MenuItems>
@@ -33,6 +33,9 @@
                 </NavigationViewItem>
                 <NavigationViewItem Content="候選字視窗" Tag="Candidates">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FD;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="佈景主題" Tag="Theme">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE771;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="辭典與學習" Tag="Dictionary">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE82D;" /></NavigationViewItem.Icon>
@@ -92,7 +95,7 @@
                             <FontIcon Glyph="&#xE8D2;" Style="{StaticResource CardIconStyle}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="預設中文標點" Style="{StaticResource CardTitleStyle}" />
-                                <TextBlock Text="以 Ctrl+. 切換中文／英文標點。" Style="{StaticResource CardDescriptionStyle}" />
+                                <TextBlock Text="關閉時標點為半形；按 Ctrl 加 , . ; ' [ ] 可輸入中文標點。" Style="{StaticResource CardDescriptionStyle}" />
                             </StackPanel>
                             <ToggleSwitch x:Name="ChinesePunctuation" Grid.Column="2" Style="{StaticResource CardToggleStyle}" />
                         </Grid>
@@ -137,6 +140,15 @@
                                 <x:String>三五代混打</x:String>
                             </ComboBox>
                         </Grid>
+                        <Grid Style="{StaticResource CardStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE721;" Style="{StaticResource CardIconStyle}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="以 Z 鍵作萬用字元" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="在第一個字根之後按 Z，代表任何字根，與 * 相同。" Style="{StaticResource CardDescriptionStyle}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="ZWildcard" Grid.Column="2" Style="{StaticResource CardToggleStyle}" />
+                        </Grid>
 
                         <TextBlock Text="選字" Style="{StaticResource SectionHeaderStyle}" />
                         <Grid Style="{StaticResource CardStyle}">
@@ -150,7 +162,7 @@
                         </Grid>
                         <Grid Style="{StaticResource SubCardStyle}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="輸入字根時亦顯示候選字" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                            <TextBlock Text="輸入字根時也顯示候選字" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="CodeCandidates" Grid.Column="1" Style="{StaticResource CardToggleStyle}" />
                         </Grid>
                         <Grid Style="{StaticResource CardStyle}">
@@ -164,8 +176,12 @@
                         </Grid>
                         <Grid Style="{StaticResource SubCardStyle}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="在預測字旁顯示其餘字根" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
-                            <ToggleSwitch x:Name="ShowCodeHints" Grid.Column="1" Style="{StaticResource CardToggleStyle}" />
+                            <TextBlock Text="在預測及萬用字元 (*) 的候選字旁顯示" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="CodeHintsBox" Grid.Column="1" Style="{StaticResource CardComboStyle}">
+                                <x:String>完整字根</x:String>
+                                <x:String>其餘字根</x:String>
+                                <x:String>不顯示</x:String>
+                            </ComboBox>
                         </Grid>
                         <Grid Style="{StaticResource CardStyle}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -178,6 +194,24 @@
                         </Grid>
 
                         <TextBlock Text="自動送出" Style="{StaticResource SectionHeaderStyle}" />
+                        <Grid Style="{StaticResource CardStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE75D;" Style="{StaticResource CardIconStyle}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="按空白鍵送出句子" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="關閉時，空白鍵在句子中輸入空格，按 Enter 才送出。" Style="{StaticResource CardDescriptionStyle}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SpaceCommits" Grid.Column="2" Style="{StaticResource CardToggleStyle}" />
+                        </Grid>
+                        <Grid Style="{StaticResource CardStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE8D2;" Style="{StaticResource CardIconStyle}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="按句尾標點送出句子" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="輸入句號、逗號、分號、問號或驚嘆號時，連同句子一併送出。" Style="{StaticResource CardDescriptionStyle}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="PunctuationCommits" Grid.Column="2" Style="{StaticResource CardToggleStyle}" />
+                        </Grid>
                         <Grid Style="{StaticResource CardStyle}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <FontIcon Glyph="&#xE73E;" Style="{StaticResource CardIconStyle}" />
@@ -261,6 +295,71 @@
                         </Grid>
                     </StackPanel>
 
+                    <!-- 佈景主題 -->
+                    <StackPanel x:Name="ThemePage" Spacing="4" Visibility="Collapsed">
+                        <Grid Style="{StaticResource CardStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE7F4;" Style="{StaticResource CardIconStyle}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="樣式" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="傳統：輸入中的字根顯示在游標下的小方框，候選字視窗為灰色樣式 (直式排列)。" Style="{StaticResource CardDescriptionStyle}" />
+                            </StackPanel>
+                            <ComboBox x:Name="LookBox" Grid.Column="2" Style="{StaticResource CardComboStyle}">
+                                <x:String>現代</x:String>
+                                <x:String>傳統</x:String>
+                            </ComboBox>
+                        </Grid>
+
+                        <TextBlock Text="字根顏色" Style="{StaticResource SectionHeaderStyle}" />
+                        <Grid Style="{StaticResource CardStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE790;" Style="{StaticResource CardIconStyle}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="以自訂顏色顯示字根" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="套用下面兩種顏色；關閉時，字根以一般文字顏色顯示。" Style="{StaticResource CardDescriptionStyle}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="UseCodeColors" Grid.Column="2" Style="{StaticResource CardToggleStyle}" />
+                        </Grid>
+                        <Grid Style="{StaticResource CardStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE8D2;" Style="{StaticResource CardIconStyle}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="輸入中字根的顏色" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="正在輸入的倉頡碼 (字根) 以這個顏色顯示。" Style="{StaticResource CardDescriptionStyle}" />
+                            </StackPanel>
+                            <Button x:Name="CodeColorButton" Grid.Column="2" VerticalAlignment="Center" Padding="6" AutomationProperties.Name="輸入中字根的顏色">
+                                <Border x:Name="CodeColorSwatch" Width="40" Height="20" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                <Button.Flyout>
+                                    <Flyout x:Name="CodeColorFlyout">
+                                        <StackPanel Spacing="12">
+                                            <ColorPicker x:Name="CodeColorPicker" IsAlphaEnabled="False" IsMoreButtonVisible="False" IsColorChannelTextInputVisible="True" IsHexInputVisible="True" />
+                                            <Button x:Name="CodeColorReset" Content="還原預設值 (綠色)" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                        <Grid Style="{StaticResource CardStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE790;" Style="{StaticResource CardIconStyle}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="打錯字根的顏色" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="打錯 (找不到字) 的倉頡碼以這個顏色顯示，直到按下一個鍵。" Style="{StaticResource CardDescriptionStyle}" />
+                            </StackPanel>
+                            <Button x:Name="ErrorColorButton" Grid.Column="2" VerticalAlignment="Center" Padding="6" AutomationProperties.Name="打錯字根的顏色">
+                                <Border x:Name="ErrorColorSwatch" Width="40" Height="20" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                <Button.Flyout>
+                                    <Flyout x:Name="ErrorColorFlyout">
+                                        <StackPanel Spacing="12">
+                                            <ColorPicker x:Name="ErrorColorPicker" IsAlphaEnabled="False" IsMoreButtonVisible="False" IsColorChannelTextInputVisible="True" IsHexInputVisible="True" />
+                                            <Button x:Name="ErrorColorReset" Content="還原預設值 (紅色)" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+
                     <!-- 辭典與學習 -->
                     <StackPanel x:Name="DictionaryPage" Spacing="4" Visibility="Collapsed">
                         <TextBlock Text="個人化調整" Style="{StaticResource SectionHeaderStyle}" Margin="1,0,0,6" />
@@ -284,10 +383,10 @@
                         <Grid Style="{StaticResource SubCardStyle}">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="清除學習記錄" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="清除學習紀錄" Style="{StaticResource CardTitleStyle}" />
                                 <TextBlock Text="刪除所有學到的字詞，候選字回復預設次序。" Style="{StaticResource CardDescriptionStyle}" />
                             </StackPanel>
-                            <Button x:Name="ClearHistoryButton" Grid.Column="1" Content="清除" VerticalAlignment="Center" Click="ClearHistory_Click" />
+                            <Button Grid.Column="1" Content="清除" VerticalAlignment="Center" Click="ClearHistory_Click" />
                         </Grid>
 
                         <TextBlock Text="智慧選字語言模型" Style="{StaticResource SectionHeaderStyle}" />
@@ -329,12 +428,12 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                             <Image x:Name="AboutIcon" Width="48" Height="48" VerticalAlignment="Top" />
                             <StackPanel Grid.Column="1" Spacing="4">
-                                <TextBlock Text="NovaChangJie 星倉頡 / Nova Quick 星速成" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Nova 新倉頡 / Nova 新速成" Style="{StaticResource SubtitleTextBlockStyle}" />
                                 <TextBlock x:Name="VersionText" Style="{StaticResource CardDescriptionStyle}" />
                                 <TextBlock Style="{StaticResource CardTitleStyle}" Margin="0,8,0,0"
                                            Text="以 Text Services Framework 從頭編寫的倉頡輸入法，重現微軟新倉頡的功能。" />
                                 <TextBlock Style="{StaticResource CardDescriptionStyle}"
-                                           Text="NovaChangJie 是獨立項目，與 Microsoft 無關。以 CC BY-NC-SA 4.0 授權發佈：可自由使用、修改及分享，但須註明出處、不得作商業用途，修改後的作品須以相同授權發佈。" />
+                                           Text="Nova 新倉頡是獨立專案，與 Microsoft 無關。以 CC BY-NC-SA 4.0 授權發布：可自由使用、修改及分享，但須註明出處、不得作商業用途，修改後的作品須以相同授權發布。" />
                             </StackPanel>
                         </Grid>
                         <TextBlock Text="授權與資料來源" Style="{StaticResource SectionHeaderStyle}" />
@@ -343,7 +442,7 @@
                             <FontIcon Glyph="&#xE8A5;" Style="{StaticResource CardIconStyle}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="授權條款" Style="{StaticResource CardTitleStyle}" />
-                                <TextBlock Text="NovaChangJie 的 CC BY-NC-SA 4.0 授權（非商業、相同方式分享）。" Style="{StaticResource CardDescriptionStyle}" />
+                                <TextBlock Text="Nova 新倉頡的 CC BY-NC-SA 4.0 授權（非商業、相同方式分享）。" Style="{StaticResource CardDescriptionStyle}" />
                             </StackPanel>
                             <Button Grid.Column="2" Content="檢視" Tag="LICENSE.txt" Click="OpenDoc_Click" VerticalAlignment="Center" />
                         </Grid>
@@ -352,7 +451,7 @@
                             <FontIcon Glyph="&#xE8F1;" Style="{StaticResource CardIconStyle}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="字碼與詞庫來源" Style="{StaticResource CardTitleStyle}" />
-                                <TextBlock Text="libcangjie (公有領域)、rime-essay (LGPL-3.0)。" Style="{StaticResource CardDescriptionStyle}" />
+                                <TextBlock Text="libcangjie（公有領域）、小麥注音 McBopomofo（MIT）。" Style="{StaticResource CardDescriptionStyle}" />
                             </StackPanel>
                             <Button Grid.Column="2" Content="檢視" Tag="DATA-LICENSES.md" Click="OpenDoc_Click" VerticalAlignment="Center" />
                         </Grid>
@@ -361,7 +460,7 @@
                             <FontIcon Glyph="&#xE8C8;" Style="{StaticResource CardIconStyle}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="語言模型訓練文字" Style="{StaticResource CardTitleStyle}" />
-                                <TextBlock Text="Common Voice、HKCanCor、Tatoeba、rime-cantonese、台灣及香港法規。" Style="{StaticResource CardDescriptionStyle}" />
+                                <TextBlock Text="Common Voice、MozTW、HKCanCor、Tatoeba、rime-cantonese、維基新聞、政府開放資料、台灣及香港法規。" Style="{StaticResource CardDescriptionStyle}" />
                             </StackPanel>
                             <Button Grid.Column="2" Content="檢視" Tag="TEXT-SOURCES.md" Click="OpenDoc_Click" VerticalAlignment="Center" />
                         </Grid>

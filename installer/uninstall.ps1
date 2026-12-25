@@ -40,4 +40,4 @@ if ($RemoveUserData) {
     if (Test-Path $data) { Remove-Item $data -Recurse -Force }
     Remove-Item 'HKCU:\Software\NovaChangJie' -Recurse -Force -ErrorAction SilentlyContinue
 }
-Write-Host 'NovaChangJie has been unregistered.'
+Write-Host 'Nova ChangJie has been unregistered.'

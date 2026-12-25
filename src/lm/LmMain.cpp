@@ -11,6 +11,8 @@
 #include <windows.h>
 #include <sddl.h>
 
+// onnxruntime.dll is loaded by LoadOnnxRuntime, not through an import library.
+#define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
 
 #include <atomic>
@@ -44,6 +46,29 @@ std::wstring ModuleDir() {
     return slash == std::wstring::npos ? std::wstring() : dir.substr(0, slash + 1);
 }
 
+// Loads the onnxruntime.dll next to this program and sets up the C++ API.
+// It must be loaded by full path: the input method may start this helper from
+// any app, and a helper started by a packaged app (Teams) or by a browser that
+// prefers System32 images would otherwise find an older onnxruntime.dll there.
+bool LoadOnnxRuntime(const std::wstring& dir) {
+    HMODULE dll = LoadLibraryExW((dir + L"onnxruntime.dll").c_str(), nullptr,
+                                 LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!dll) {
+        return false;
+    }
+    using GetApiBaseFn = const OrtApiBase*(ORT_API_CALL*)();
+    auto getApiBase = reinterpret_cast<GetApiBaseFn>(GetProcAddress(dll, "OrtGetApiBase"));
+    const OrtApiBase* base = getApiBase ? getApiBase() : nullptr;
+    // Null if the DLL is older than the headers this was built with.
+    const OrtApi* api = base ? base->GetApi(ORT_API_VERSION) : nullptr;
+    if (!api) {
+        FreeLibrary(dll);
+        return false;
+    }
+    Ort::InitApi(api);
+    return true;
+}
+
 class Model {
 public:
     // log P(sentence) for each sentence; empty if the model cannot be loaded.
@@ -72,6 +97,10 @@ private:
         const std::wstring dir = ModuleDir();
         try {
             if (!env_) {
+                if (!LoadOnnxRuntime(dir)) {
+                    failed_ = true;
+                    return;
+                }
                 env_ = std::make_unique<Ort::Env>(ORT_LOGGING_LEVEL_ERROR, "NovaChangJieLM");
                 env_->DisableTelemetryEvents();
             }

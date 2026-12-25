@@ -48,17 +48,20 @@ struct Candidate {
     std::u16string text;    // What is shown and inserted.
     std::u16string source;  // Traditional form used for learning / association.
     std::string code;       // Full code of the candidate.
-    std::string hint;       // Remaining keys for a predicted candidate.
+    std::string hint;       // Keys shown beside a predicted or wildcard candidate (see CodeHints).
     std::u16string label;   // Shown instead of the 1..9 selection number, if set.
     Kind kind = Kind::Char;
     size_t span = 1;        // Sentence mode: characters this choice covers.
+    bool predicted = false; // Its code continues the typed keys.
 };
 
 struct EngineOutput {
     bool consumed = false;     // The key was handled by the engine.
     std::u16string commit;     // Text to insert into the document.
+    size_t caretBack = 0;      // The caret goes this many UTF-16 units before the end of `commit`.
     bool modeChanged = false;  // Chinese / full shape / punctuation changed.
     bool beep = false;         // A code with no character was confirmed and dropped.
+    std::u16string failed;     // That code as radicals, to show until the next key.
 };
 
 // Scores whole sentences with a stronger language model than the
@@ -81,7 +84,7 @@ public:
     static constexpr size_t kMaxCodeLetters = 5;
     static constexpr size_t kMaxQuickLetters = 2;  // 速成
     static constexpr size_t kMaxBuffer = 7;  // Letters plus '*' wildcards.
-    static constexpr size_t kMaxSentence = 20;  // Longer sentences commit their start.
+    static constexpr size_t kMaxSentence = 31;  // Longer sentences commit their start.
     static constexpr char32_t kPrefixKey = '`';  // 多功能前導字元鍵
 
     void SetDictionary(const Dictionary* dict) { dict_ = dict; }
@@ -98,17 +101,19 @@ public:
 
     // Select a candidate by absolute index (mouse click, UI element).
     EngineOutput Select(size_t index, int64_t now);
-    // Commit the highlighted candidate (if any) and end composition.
-    EngineOutput CommitSelection(int64_t now);
     void SetSelection(size_t index);
     void SetPage(size_t page);
     // Discard composition and association list.
     void Reset();
+    // The user left the text field: end the composition and return the
+    // converted sentence to keep in the document. A half-typed code is dropped.
+    std::u16string Finish(int64_t now);
 
     bool Chinese() const { return chinese_; }
     bool FullShape() const { return fullShape_; }
     bool ChinesePunct() const { return chinesePunct_; }
-    // Switching modes while composing commits the typed letters as text.
+    // A half-typed code is dropped in sentence mode, and the sentence stays
+    // open. Without sentence mode the typed letters are committed as text.
     EngineOutput SetChinese(bool on);
     void SetFullShape(bool on) { fullShape_ = on; }
     void SetChinesePunct(bool on) { chinesePunct_ = on; }
@@ -118,15 +123,24 @@ public:
     bool IsComposing() const { return !buffer_.empty() || !slots_.empty() || prefix_ != Prefix::None; }
     // The prefix key (`) was pressed: U, B, P or a punctuation key follows.
     bool InPrefix() const { return prefix_ != Prefix::None; }
+    // Only ` so far: the list shows what can follow (if prefixHints).
+    bool InPrefixMenu() const { return prefix_ == Prefix::Menu; }
     const std::string& Buffer() const { return buffer_; }
     // Sentence mode: converted characters with the code being typed (as
     // radicals, e.g. 人戈口) at the cursor. Otherwise just the radicals.
     std::u16string CompositionText() const;
+    // The same with `code` in place of the radicals (傳統模式 puts a
+    // placeholder or the chosen candidate there and the radicals in a box).
+    std::u16string CompositionText(std::u16string_view code) const;
     // Caret position inside CompositionText(), in UTF-16 units.
     size_t CaretOffset() const;
+    size_t CaretOffset(size_t codeLength) const;
+    // The code being typed as radicals (or letters), e.g. 人戈口.
+    std::u16string CodeText() const;
+    // What the 傳統模式 reading box shows: the code, or the prefix input.
+    std::u16string ReadingText() const;
     // Sentence mode: the converted text (without the code being typed).
     std::u16string SentenceText() const;
-    size_t SentenceLength() const { return slots_.size(); }
     size_t Cursor() const { return cursor_; }
     // Whether the candidate list should be shown. In sentence mode the list
     // for a half-typed code stays hidden (like 新注音) unless enabled.
@@ -166,6 +180,12 @@ private:
     EngineOutput ProcessPrefix(const KeyInput& key, int64_t now);
 
     void AppendKey(char c, int64_t now, EngineOutput& out);
+    // 速成 in sentence mode: the second key completes the code.
+    void CompleteQuickCode(int64_t now, EngineOutput& out);
+    // The typed code has no character: beep and drop it, keep the sentence.
+    void FailCode(EngineOutput& out);
+    // Drops the code being typed and closes any list, keeping the sentence.
+    void DropCode();
     void Recompute();
     bool AutoCommitAllowed() const;
     // Whether committed text is recorded for learning.
@@ -187,6 +207,7 @@ private:
         std::u16string text;  // One character (traditional form).
         uint32_t weight = 0;
         uint32_t entry = UINT32_MAX;  // Dictionary entry id.
+        std::string code;             // Full code that matched a wildcard, else empty.
     };
     struct Slot {
         std::string code;
@@ -197,6 +218,13 @@ private:
     // Moves a candidate of the code being typed into the sentence.
     void InsertCandidate(size_t index, bool explicitChoice);
     void AfterInsert(int64_t now, EngineOutput& out);
+    // Puts punctuation, digits or letters into the sentence at the cursor.
+    void InsertLiteral(std::u16string_view text);
+    // Puts text that is not a code where typing goes: into the sentence in
+    // sentence mode, otherwise straight into the document.
+    void TypeLiteral(std::u16string_view text, int64_t now, EngineOutput& out);
+    // ↑: changes the character at the cursor to its next choice.
+    void SwitchCharacter();
     void Convert();
     // Words matching slots from `start` on (choices only, ignoring fixes).
     struct WordMatch {
@@ -204,9 +232,14 @@ private:
         size_t length;
     };
     std::vector<WordMatch> MatchWords(size_t start, bool useFixed, size_t maxFirstChars) const;
+    // 速成: user words whose characters fit the slots from `start` on. A word
+    // code is too long for 速成, so they are typed one character at a time.
+    std::vector<std::u16string> MatchUserWords(size_t start, bool useFixed) const;
     void OpenSlotCandidates();
     void ChooseSlotCandidate(size_t index);
     void CommitSentence(int64_t now, EngineOutput& out, bool associate);
+    // UTF-16 units of the converted text after the cursor.
+    size_t LengthAfterCursor() const { return SentenceText().size() - CaretOffset(0); }
     void CommitLeading(size_t minSlots, int64_t now, EngineOutput& out);
     void ClearSentence();
     // Learns the first `count` words of the conversion and their pairs.
@@ -238,6 +271,7 @@ private:
     // 多功能前導字元鍵: ` then U (Unicode), B (Big5), P (捷徑) or punctuation.
     enum class Prefix { None, Menu, Unicode, Big5, Shortcut };
     void EnterPrefix(Prefix mode);
+    void LeavePrefix();  // Keeps the sentence.
     void RecomputePrefix();
     void CommitPrefix(size_t index, int64_t now, EngineOutput& out);
     std::u16string PrefixText() const;  // What was typed, e.g. "`U4E2D".

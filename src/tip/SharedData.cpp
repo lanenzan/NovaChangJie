@@ -66,6 +66,9 @@ void SharedData::SaveHistory(bool force) {
     if (!force && user_.UnsavedChanges() < kSaveEvery) return;
     if (user_.UnsavedChanges() == 0) return;
     std::lock_guard<std::mutex> lock(ioMutex_);
+    // A process in the background may not have noticed yet that the history
+    // was cleared: saving its copy would bring the removed entries back.
+    if (ReloadClearedHistory()) return;
     std::wstring dir = UserDataDirectory(true);
     if (dir.empty()) return;  // Sandboxed: keep learning in memory only.
     std::wstring path = dir + L"history.txt";
@@ -76,9 +79,13 @@ void SharedData::SaveHistory(bool force) {
 }
 
 void SharedData::CheckHistoryEpoch() {
-    DWORD epoch = HistoryEpoch();
     std::lock_guard<std::mutex> lock(ioMutex_);
-    if (epoch == historyEpoch_) return;
+    ReloadClearedHistory();
+}
+
+bool SharedData::ReloadClearedHistory() {
+    DWORD epoch = HistoryEpoch();
+    if (epoch == historyEpoch_) return false;
     historyEpoch_ = epoch;
     // Cleared or edited elsewhere (settings, user words tool): start over
     // from the file, which no longer has the removed entries.
@@ -87,6 +94,7 @@ void SharedData::CheckHistoryEpoch() {
     std::string data;
     if (!dir.empty() && ReadFileUtf8(dir + L"history.txt", data)) user_.MergeHistory(data);
     user_.MarkSaved();
+    return true;
 }
 
 void SharedData::RefreshUserPhrases() {

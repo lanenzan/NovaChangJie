@@ -6,7 +6,7 @@
   <PropertyGroup>
     <OutputType>Package</OutputType>
     <InstallerPlatform>x64</InstallerPlatform>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">0.9.3</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.0</ProductVersion>
     <StageDir Condition="'$(StageDir)' == ''">$(MSBuildThisFileDirectory)..\..\dist</StageDir>
     <OutputName>NovaChangJie-$(ProductVersion)-x64</OutputName>
     <!-- Optional parts, included when build.ps1 staged them. -->
@@ -14,9 +14,9 @@
     <HasLm Condition="'$(HasLm)' == ''">0</HasLm>
     <HasTextSources Condition="Exists('$(StageDir)\TEXT-SOURCES.md')">1</HasTextSources>
     <HasTextSources Condition="'$(HasTextSources)' == ''">0</HasTextSources>
-    <HasUi Condition="Exists('$(StageDir)\ui\NovaChangJieSettingsUI.exe')">1</HasUi>
-    <HasUi Condition="'$(HasUi)' == ''">0</HasUi>
-    <DefineConstants>StageDir=$(StageDir);Version=$(ProductVersion);HasLm=$(HasLm);HasTextSources=$(HasTextSources);HasUi=$(HasUi);IconFile=$(MSBuildThisFileDirectory)..\..\src\tip\NovaChangJie.ico;LicenseRtf=$(MSBuildThisFileDirectory)License.rtf</DefineConstants>
+    <HasHanzi Condition="Exists('$(StageDir)\nova-hanzi.txt')">1</HasHanzi>
+    <HasHanzi Condition="'$(HasHanzi)' == ''">0</HasHanzi>
+    <DefineConstants>StageDir=$(StageDir);Version=$(ProductVersion);HasLm=$(HasLm);HasTextSources=$(HasTextSources);HasHanzi=$(HasHanzi);IconFile=$(MSBuildThisFileDirectory)..\..\src\tip\NovaChangJie.ico;LicenseRtf=$(MSBuildThisFileDirectory)License.rtf</DefineConstants>
     <!-- Installer dialogs in English. -->
     <Cultures>en-US</Cultures>
   </PropertyGroup>

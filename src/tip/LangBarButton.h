@@ -41,6 +41,10 @@ public:
 
 private:
     ~LangBarButton();
+    // Shows the menu, once the sentence being typed (if any) is in the document.
+    void OpenMenuAt(POINT pt);
+    static void CALLBACK OnMenuTimer(HWND hwnd, UINT msg, UINT_PTR id, DWORD time);
+    bool EnsureMenuOwner();
     void ShowMenu(POINT pt);
     const wchar_t* ModeGlyph() const;
     bool FullMoon() const;
@@ -50,6 +54,7 @@ private:
     TextService* owner_ = nullptr;
     ComPtr<ITfLangBarItemSink> sink_;
     HWND menuOwner_ = nullptr;
+    POINT menuPoint_ = {};
 };
 
 }  // namespace nova

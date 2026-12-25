@@ -44,7 +44,7 @@ foreach ($item in Get-ChildItem $source) {
     try {
         Copy-Item $item.FullName -Destination $Target -Recurse -Force
     } catch {
-        throw "Could not copy $($item.Name). If NovaChangJie is in use, sign out and in again, then retry. $_"
+        throw "Could not copy $($item.Name). If Nova ChangJie is in use, sign out and in again, then retry. $_"
     }
 }
 
@@ -66,5 +66,5 @@ foreach ($a in 'x64', 'x86', 'arm64') {
 }
 if (-not $registered) { throw 'No NovaChangJie.dll was found to register.' }
 
-Write-Host "NovaChangJie installed to $Target (registered: $($registered -join ', '))."
+Write-Host "Nova ChangJie installed to $Target (registered: $($registered -join ', '))."
 Write-Host 'Add it under Settings > Time & language > Language & region > 中文 > Language options > Add a keyboard.'

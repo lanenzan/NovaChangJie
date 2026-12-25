@@ -2,6 +2,8 @@
 
 #include <oleauto.h>
 
+#include <algorithm>
+
 namespace nova {
 
 namespace {
@@ -16,9 +18,60 @@ const TF_DISPLAYATTRIBUTE kInputAttribute = {
     TF_ATTR_INPUT,    // bAttr
 };
 
+// 傳統模式: the code being typed is a highlighted block in the selection colours.
+const TF_DISPLAYATTRIBUTE kTargetAttribute = {
+    {TF_CT_SYSCOLOR, {COLOR_HIGHLIGHTTEXT}},  // crText
+    {TF_CT_SYSCOLOR, {COLOR_HIGHLIGHT}},      // crBk
+    TF_LS_NONE,                              // lsStyle
+    FALSE,                                   // fBoldLine
+    {TF_CT_NONE, 0},                         // crLine
+    TF_ATTR_TARGET_CONVERTED,                // bAttr
+};
+
+std::atomic<COLORREF> g_errorColor{RGB(0xE0, 0x00, 0x00)};
+std::atomic<COLORREF> g_codeColor{RGB(0x00, 0x80, 0x00)};
+std::atomic<bool> g_useCodeColors{true};
+
+// A code with no character: red (or the colour set), until the next key.
+const TF_DISPLAYATTRIBUTE kErrorAttribute = {
+    {TF_CT_COLORREF, {RGB(0xE0, 0x00, 0x00)}},  // crText
+    {TF_CT_NONE, 0},                           // crBk
+    TF_LS_DOT,                                 // lsStyle
+    FALSE,                                     // fBoldLine
+    {TF_CT_COLORREF, {RGB(0xE0, 0x00, 0x00)}},  // crLine
+    TF_ATTR_INPUT_ERROR,                       // bAttr
+};
+
+// The radicals being typed: dotted underline in their colour (green by default).
+const TF_DISPLAYATTRIBUTE kCodeAttribute = {
+    {TF_CT_COLORREF, {RGB(0x00, 0x80, 0x00)}},  // crText
+    {TF_CT_NONE, 0},                           // crBk
+    TF_LS_DOT,                                 // lsStyle
+    FALSE,                                     // fBoldLine
+    {TF_CT_COLORREF, {RGB(0x00, 0x80, 0x00)}},  // crLine
+    TF_ATTR_INPUT,                             // bAttr
+};
+
+const GUID* const kGuids[] = {&GUID_NovaDisplayAttributeInput, &GUID_NovaDisplayAttributeTarget,
+                              &GUID_NovaDisplayAttributeError, &GUID_NovaDisplayAttributeCode};
+const TF_DISPLAYATTRIBUTE* const kAttributes[] = {&kInputAttribute, &kTargetAttribute, &kErrorAttribute,
+                                                  &kCodeAttribute};
+const wchar_t* const kDescriptions[] = {L"NovaChangJie Input", L"NovaChangJie Target", L"NovaChangJie Error",
+                                        L"NovaChangJie Code"};
+
 }  // namespace
 
-DisplayAttributeInfo::DisplayAttributeInfo() { DllAddRef(); }
+bool SetErrorColor(COLORREF color) { return g_errorColor.exchange(color) != color; }
+bool SetCodeColor(COLORREF color) { return g_codeColor.exchange(color) != color; }
+bool SetUseCodeColors(bool use) { return g_useCodeColors.exchange(use) != use; }
+
+DisplayAttributeInfo::DisplayAttributeInfo(ULONG kind) : kind_(kind < kCount ? kind : 0) { DllAddRef(); }
+
+ULONG DisplayAttributeInfo::KindOf(REFGUID guid) {
+    for (ULONG i = 0; i < kCount; ++i)
+        if (IsEqualGUID(guid, *kGuids[i])) return i;
+    return kCount;
+}
 DisplayAttributeInfo::~DisplayAttributeInfo() { DllRelease(); }
 
 STDMETHODIMP DisplayAttributeInfo::QueryInterface(REFIID riid, void** ppv) {
@@ -42,19 +95,26 @@ STDMETHODIMP_(ULONG) DisplayAttributeInfo::Release() {
 
 STDMETHODIMP DisplayAttributeInfo::GetGUID(GUID* pguid) {
     if (!pguid) return E_INVALIDARG;
-    *pguid = GUID_NovaDisplayAttributeInput;
+    *pguid = *kGuids[kind_];
     return S_OK;
 }
 
 STDMETHODIMP DisplayAttributeInfo::GetDescription(BSTR* pbstrDesc) {
     if (!pbstrDesc) return E_INVALIDARG;
-    *pbstrDesc = SysAllocString(L"NovaChangJie Input");
+    *pbstrDesc = SysAllocString(kDescriptions[kind_]);
     return *pbstrDesc ? S_OK : E_OUTOFMEMORY;
 }
 
 STDMETHODIMP DisplayAttributeInfo::GetAttributeInfo(TF_DISPLAYATTRIBUTE* pda) {
     if (!pda) return E_INVALIDARG;
-    *pda = kInputAttribute;
+    *pda = *kAttributes[kind_];
+    if ((kind_ == 2 || kind_ == 3) && !g_useCodeColors.load()) {
+        pda->crText = kInputAttribute.crText;
+        pda->crLine = kInputAttribute.crLine;
+        return S_OK;
+    }
+    if (kind_ == 2) pda->crText.cr = pda->crLine.cr = g_errorColor.load();
+    if (kind_ == 3) pda->crText.cr = pda->crLine.cr = g_codeColor.load();
     return S_OK;
 }
 
@@ -95,9 +155,8 @@ STDMETHODIMP EnumDisplayAttributeInfo::Clone(IEnumTfDisplayAttributeInfo** ppEnu
 STDMETHODIMP EnumDisplayAttributeInfo::Next(ULONG ulCount, ITfDisplayAttributeInfo** rgInfo, ULONG* pcFetched) {
     if (!rgInfo) return E_INVALIDARG;
     ULONG fetched = 0;
-    // We provide exactly one attribute.
-    while (fetched < ulCount && index_ < 1) {
-        auto* info = new (std::nothrow) DisplayAttributeInfo();
+    while (fetched < ulCount && index_ < DisplayAttributeInfo::kCount) {
+        auto* info = new (std::nothrow) DisplayAttributeInfo(index_);
         if (!info) break;
         rgInfo[fetched++] = info;
         ++index_;
@@ -112,11 +171,10 @@ STDMETHODIMP EnumDisplayAttributeInfo::Reset() {
 }
 
 STDMETHODIMP EnumDisplayAttributeInfo::Skip(ULONG ulCount) {
-    if (ulCount > 0 && index_ == 0) {
-        index_ = 1;
-        return ulCount == 1 ? S_OK : S_FALSE;
-    }
-    return ulCount == 0 ? S_OK : S_FALSE;
+    const ULONG left = DisplayAttributeInfo::kCount - std::min(index_, DisplayAttributeInfo::kCount);
+    const ULONG skipped = std::min(ulCount, left);
+    index_ += skipped;
+    return skipped == ulCount ? S_OK : S_FALSE;
 }
 
 }  // namespace nova

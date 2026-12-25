@@ -36,7 +36,7 @@
     <PackagesDir Condition="'$(PackagesDir)'==''">$(MSBuildThisFileDirectory)..\..\build\settings-ui\packages\</PackagesDir>
     <!-- nova_engine.lib and nova_common.lib from the CMake build (build.ps1 builds them first). -->
     <NovaLibDir Condition="'$(NovaLibDir)'==''">$(MSBuildThisFileDirectory)..\..\build\x64\Release\</NovaLibDir>
-    <NovaVersion Condition="'$(NovaVersion)'==''">0.9.3</NovaVersion>
+    <NovaVersion Condition="'$(NovaVersion)'==''">1.0.0</NovaVersion>
     <OutDir>$(MSBuildThisFileDirectory)..\..\build\settings-ui\bin\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)..\..\build\settings-ui\obj\</IntDir>
     <GeneratedFilesDir>$(IntDir)Generated Files\</GeneratedFilesDir>
@@ -76,7 +76,7 @@
       <WarningLevel>Level4</WarningLevel>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>%(AdditionalOptions) /bigobj /utf-8</AdditionalOptions>
-      <PreprocessorDefinitions>NDEBUG;UNICODE;_UNICODE;NOMINMAX;NOVA_VERSION=L"$(NovaVersion)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;UNICODE;_UNICODE;NOMINMAX;DISABLE_XAML_GENERATED_MAIN;NOVA_VERSION=L"$(NovaVersion)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)..\engine;$(MSBuildThisFileDirectory)..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <ControlFlowGuard>Guard</ControlFlowGuard>
       <!-- Hybrid CRT: the C++ runtime is linked in, the Universal CRT comes
@@ -85,7 +85,7 @@
     </ClCompile>
     <Link>
       <IgnoreSpecificDefaultLibraries>libucrt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
-      <AdditionalDependencies>ucrt.lib;$(NovaLibDir)nova_common.lib;$(NovaLibDir)nova_engine.lib;advapi32.lib;shell32.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ucrt.lib;$(NovaLibDir)nova_common.lib;$(NovaLibDir)nova_engine.lib;advapi32.lib;shell32.lib;ole32.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <CETCompat>true</CETCompat>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
@@ -105,12 +105,18 @@
     <ClInclude Include="UserWordsWindow.xaml.h">
       <DependentUpon>UserWordsWindow.xaml</DependentUpon>
     </ClInclude>
+    <ClInclude Include="HandwritingWindow.xaml.h">
+      <DependentUpon>HandwritingWindow.xaml</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="HanziData.h" />
+    <ClInclude Include="Keyboard.h" />
     <ClInclude Include="WindowHelpers.h" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml" />
     <Page Include="SettingsWindow.xaml" />
     <Page Include="UserWordsWindow.xaml" />
+    <Page Include="HandwritingWindow.xaml" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
@@ -125,6 +131,12 @@
     <ClCompile Include="UserWordsWindow.xaml.cpp">
       <DependentUpon>UserWordsWindow.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="HandwritingWindow.xaml.cpp">
+      <DependentUpon>HandwritingWindow.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="HanziData.cpp" />
+    <ClCompile Include="Keyboard.cpp" />
+    <ClCompile Include="Main.cpp" />
     <ClCompile Include="WindowHelpers.cpp" />
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
   </ItemGroup>
@@ -136,6 +148,10 @@
     <Midl Include="UserWordsWindow.idl">
       <SubType>Code</SubType>
       <DependentUpon>UserWordsWindow.xaml</DependentUpon>
+    </Midl>
+    <Midl Include="HandwritingWindow.idl">
+      <SubType>Code</SubType>
+      <DependentUpon>HandwritingWindow.xaml</DependentUpon>
     </Midl>
   </ItemGroup>
   <ItemGroup>

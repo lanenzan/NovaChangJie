@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -52,6 +53,8 @@ public:
     void SetUserPhrases(std::vector<UserPhrase> phrases);
     std::vector<UserPhrase> UserPhrasesForCode(std::string_view code, bool cangjie3) const;
     std::vector<UserPhrase> AllUserPhrases() const;
+    // The user words `match` accepts. It must not call back into this object.
+    std::vector<std::u16string> FindUserWords(const std::function<bool(std::u16string_view)>& match) const;
 
 private:
     mutable std::mutex mutex_;

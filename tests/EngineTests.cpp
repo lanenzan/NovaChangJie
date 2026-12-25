@@ -113,7 +113,16 @@ void TestDictionary(const Dictionary& d) {
     CHECK(!bad.Load(junk.data(), junk.size()));
 }
 
-Engine MakeEngine(const Dictionary& d, UserModel& user, Options o = {}, bool sentence = false) {
+// Options most tests are written for: 倉頡五代 with prediction and associations.
+Options Base() {
+    Options o;
+    o.version = CangjieVersion::V5;
+    o.prediction = true;
+    o.association = true;
+    return o;
+}
+
+Engine MakeEngine(const Dictionary& d, UserModel& user, Options o = Base(), bool sentence = false) {
     Engine e;
     e.SetDictionary(&d);
     e.SetUserModel(&user);
@@ -160,12 +169,12 @@ void TestPhrasesAndCharset(const Dictionary& d) {
     auto out = e.Process(Special(Key::Space), 1);  // A typo: beep and drop the code.
     CHECK(out.consumed && out.beep && out.commit.empty() && !e.IsComposing());
 
-    Options o;
+    Options o = Base();
 
     Engine all = MakeEngine(d, user);
     for (char c : std::string("mnl")) all.Process(Letter(c), 1);
     CHECK(all.Candidates().size() == 1);
-    o = Options();
+    o = Base();
     o.charset = Charset::Big5;
     Engine big5 = MakeEngine(d, user, o);
     for (char c : std::string("mnl")) big5.Process(Letter(c), 1);
@@ -174,7 +183,7 @@ void TestPhrasesAndCharset(const Dictionary& d) {
 
 void TestSimplifiedOutput(const Dictionary& d) {
     UserModel user;
-    Options o;
+    Options o = Base();
     o.outputSimplified = true;
     Engine e = MakeEngine(d, user, o);
     for (char c : std::string("oiar")) e.Process(Letter(c), 1);
@@ -192,7 +201,7 @@ void TestWildcardInput(const Dictionary& d) {
     CHECK(!e.Candidates().empty() && e.Candidates()[0].text == u"倉");
     CHECK(e.Candidates()[0].hint == "[oiar]");  // Full code shown for a wildcard match.
 
-    Options o;
+    Options o = Base();
     o.quick = true;
     Engine q = MakeEngine(d, user, o);
     q.Process(Letter('o'), 1);
@@ -207,7 +216,7 @@ void TestOverflowAndPunctuation(const Dictionary& d) {
     auto out = off.Process(Letter('a'), 1);  // Off by default: the sixth key is ignored.
     CHECK(out.commit.empty() && off.Buffer() == "grmbc");
 
-    Options o;
+    Options o = Base();
     o.autoCommitOnOverflow = true;
     Engine e = MakeEngine(d, user, o);
     for (char c : std::string("grmbc")) e.Process(Letter(c), 1);
@@ -249,7 +258,7 @@ void TestAssociationAndLearning(const Dictionary& d) {
     Engine e;
     e.SetDictionary(&d);
     e.SetUserModel(&user);
-    Options o;
+    Options o = Base();
     o.sentenceMode = false;
     e.SetOptions(o);  // Learning and association on.
 
@@ -297,6 +306,45 @@ void TestAssociationAndLearning(const Dictionary& d) {
     CHECK(!out.consumed && !e.IsAssociation() && !e.CandidatesVisible());
 }
 
+// PageUp/PageDown turn the pages of the suggested next words.
+void TestAssociationPages() {
+    DictBuilder b;
+    AddSampleEntries(b);
+    b.AddPhrase(u"中日", 20000);
+    b.AddPhrase(u"中明", 10000);
+    b.AddPhrase(u"中倉", 5000);
+    std::vector<char> blob = b.Build();
+    Dictionary d;
+    CHECK(d.Load(blob.data(), blob.size()));
+    UserModel user;
+    Options o = Base();
+    o.pageSize = 3;
+    o.sentenceMode = false;
+    Engine e = MakeEngine(d, user, o);
+    e.SetOptions(o);  // MakeEngine turns associations off.
+    e.Process(Letter('l'), 1);
+    e.Process(Special(Key::Space), 1);
+    CHECK(e.IsAssociation() && e.PageCount() == 2);
+    CHECK(e.WouldConsume(Special(Key::PageDown)));
+    auto out = e.Process(Special(Key::PageDown), 1);
+    CHECK(out.consumed && out.commit.empty() && e.IsAssociation() && e.CurrentPage() == 1);
+    e.Process(Special(Key::PageDown), 1);  // Already the last page.
+    CHECK(e.IsAssociation() && e.CurrentPage() == 1);
+    e.Process(Special(Key::PageUp), 1);
+    e.Process(Special(Key::PageUp), 1);
+    CHECK(e.IsAssociation() && e.CurrentPage() == 0);
+    e.Process(Special(Key::PageDown), 1);
+    CHECK(e.Process(Digit(1, true), 1).commit == u"明");  // Shift+1 on page 2.
+
+    // With one page there is nothing to turn: the application gets the key.
+    e.Reset();
+    o.pageSize = 9;
+    e.SetOptions(o);
+    e.Process(Letter('l'), 1);
+    e.Process(Special(Key::Space), 1);
+    CHECK(e.IsAssociation() && !e.WouldConsume(Special(Key::PageDown)));
+}
+
 void TestUserPhrases(const Dictionary& d) {
     auto phrases = UserModel::ParseUserPhrases("# comment\n明日\n倉頡中文 qq\n\xF0\x9F\x98\x80\n", d);
     CHECK(phrases.size() == 2);
@@ -305,6 +353,10 @@ void TestUserPhrases(const Dictionary& d) {
     auto chosen = UserModel::ParseUserPhrases("明日 @5:ab,a\n明明 zz @5:a\n", d);
     CHECK(chosen.size() == 2 && chosen[0].code5 == "abaa" && chosen[1].shortcut == "zz");
     CHECK(chosen[1].code5 == "aaab");  // First 明 forced to code "a", second uses "ab".
+    // An empty item keeps that character's primary code.
+    auto second = UserModel::ParseUserPhrases("明明 @5:,a\n明明 @5:a,\n明明 @5:\n", d);
+    CHECK(second.size() == 3 && second[0].code5 == "abaa" && second[1].code5 == "aaab");
+    CHECK(second[2].code5 == "abab");
     UserModel user;
     user.SetUserPhrases(phrases);
     Engine e = MakeEngine(d, user);
@@ -315,7 +367,7 @@ void TestUserPhrases(const Dictionary& d) {
 
 void TestSentenceMode(const Dictionary& d) {
     UserModel user;
-    Options o;
+    Options o = Base();
     o.autoCommitOnOverflow = true;  // For the sixth-key check below.
     Engine e = MakeEngine(d, user, o, true);
     e.Process(Letter('a'), 1);
@@ -340,11 +392,12 @@ void TestSentenceMode(const Dictionary& d) {
     out = e.Process(Special(Key::Enter), 1);
     CHECK(out.commit == u"日國" && !e.IsComposing());
 
-    // Punctuation commits the sentence first.
+    // Punctuation joins the sentence.
     e.Process(Letter('l'), 1);
     e.Process(Special(Key::Space), 1);
     out = e.Process(Ch(','), 1);
-    CHECK(out.commit == u"中，");
+    CHECK(out.commit.empty() && e.SentenceText() == u"中，");
+    CHECK(e.Process(Special(Key::Enter), 1).commit == u"中，");
 
     // Sixth key places the character instead of committing it.
     for (char c : std::string("grmbca")) e.Process(Letter(c), 1);
@@ -359,11 +412,12 @@ void TestSentenceMode(const Dictionary& d) {
     e.Process(Special(Key::Space), 1);
     for (char c : std::string("enxi")) e.Process(Letter(c), 1);
     out = e.Process(Special(Key::Space), 1);
+    CHECK(out.failed == u"水弓難戈");
     CHECK(out.beep && e.SentenceText() == u"中" && e.Buffer().empty() && e.IsComposing());
     e.Process(Special(Key::Escape), 1);
 
     // Wildcard codes stay open, so the word decides: a* matches 日, 明, 曰.
-    Engine x = MakeEngine(d, user, Options(), true);
+    Engine x = MakeEngine(d, user, Base(), true);
     x.Process(Letter('a'), 1);
     x.Process(Ch('*'), 1);
     x.Process(Special(Key::Space), 1);
@@ -373,12 +427,25 @@ void TestSentenceMode(const Dictionary& d) {
     x.Process(Letter('m'), 1);
     x.Process(Special(Key::Space), 1);
     CHECK(x.SentenceText() == u"曰國");
+
+    // ↓ on a wildcard character lists the full codes too, unless 不顯示 is set.
+    for (auto [hints, expected] : {std::pair{CodeHints::Remaining, "[a]"}, std::pair{CodeHints::None, ""}}) {
+        Options shown = Base();
+        shown.codeHints = hints;
+        Engine h = MakeEngine(d, user, shown, true);
+        h.Process(Letter('a'), 1);
+        h.Process(Ch('*'), 1);
+        h.Process(Special(Key::Space), 1);
+        h.Process(Special(Key::Down), 1);
+        CHECK(!h.Candidates().empty() && h.Candidates()[h.Selection()].text == u"日");
+        CHECK(h.Candidates()[h.Selection()].hint == expected);
+    }
 }
 
 void TestMixedVersions(const Dictionary& d) {
     UserModel user;
     auto first = [&](CangjieVersion v, const char* code) {
-        Options o;
+        Options o = Base();
         o.version = v;
         o.prediction = false;  // Only exact codes.
         Engine e = MakeEngine(d, user, o);
@@ -393,7 +460,7 @@ void TestMixedVersions(const Dictionary& d) {
     CHECK(first(CangjieVersion::Mixed, "nok") == u"欠");
 
     // Sentence mode too.
-    Options o;
+    Options o = Base();
     o.version = CangjieVersion::Mixed;
     Engine s = MakeEngine(d, user, o, true);
     for (char c : std::string("nok")) s.Process(Letter(c), 1);
@@ -406,7 +473,7 @@ void TestMixedVersions(const Dictionary& d) {
 void TestQuick(const Dictionary& d) {
     // 速成: first + last radical. 頡 grmbc -> gc, 倉 oiar -> or, 國 wirm -> wm.
     UserModel user;
-    Options o;
+    Options o = Base();
     o.quick = true;
     o.prediction = false;
     Engine e = MakeEngine(d, user, o);
@@ -416,19 +483,61 @@ void TestQuick(const Dictionary& d) {
     for (char c : std::string("grmbc")) e.Process(Letter(c), 1);  // Full codes do not apply.
     CHECK(e.Candidates().empty() || e.Candidates()[0].text != u"頡");
 
-    // A third key places the character and starts the next one.
+    // The second key places the character.
     Engine s = MakeEngine(d, user, o, true);
     for (char c : std::string("orgc")) s.Process(Letter(c), 1);
-    s.Process(Special(Key::Space), 1);
+    CHECK(s.Buffer().empty());
     CHECK(s.SentenceText() == u"倉頡");
     auto out = s.Process(Special(Key::Enter), 1);
     CHECK(out.commit == u"倉頡");
+
+    // No such code: beep, and the sentence stays.
+    for (char c : std::string("orxx")) out = s.Process(Letter(c), 1);
+    CHECK(out.beep && out.failed == u"難難" && s.SentenceText() == u"倉" && s.Buffer().empty());
+
+    // With the list shown while typing, the user picks from it.
+    o.codeCandidates = true;
+    Engine list = MakeEngine(d, user, o, true);
+    for (char c : std::string("or")) list.Process(Letter(c), 1);
+    CHECK(list.Buffer() == "or" && list.CandidatesVisible());
+}
+
+// 速成 has no room for a word code: user words are typed character by character.
+void TestQuickUserWords(const Dictionary& d) {
+    Options o = Base();
+    o.quick = true;
+    o.learning = false;
+    UserModel user;
+    auto type = [&](Engine& e) {
+        for (char c : {'a', 'a'}) {  // 曰 has a lower weight than 日.
+            e.Process(Letter(c), 1);
+            e.Process(Special(Key::Space), 1);
+        }
+    };
+    Engine before = MakeEngine(d, user, o, true);
+    type(before);
+    CHECK(before.SentenceText() == u"日日");
+
+    user.SetUserPhrases(UserModel::ParseUserPhrases("曰曰\n", d));
+    Engine after = MakeEngine(d, user, o, true);
+    type(after);
+    CHECK(after.SentenceText() == u"曰曰");
+    // ↓ lists it first, and the characters can still be chosen one by one.
+    after.Process(Special(Key::Home), 1);
+    after.Process(Special(Key::Down), 1);
+    CHECK(after.Candidates()[0].text == u"曰曰" && after.Candidates()[0].span == 2);
+    size_t ri = SIZE_MAX;
+    for (size_t i = 0; i < after.Candidates().size(); ++i)
+        if (after.Candidates()[i].text == u"日") ri = i;
+    CHECK(ri != SIZE_MAX);
+    after.Select(ri, 1);
+    CHECK(after.SentenceText().substr(0, 1) == u"日");
 }
 
 void TestPrefixKey(const Dictionary& d) {
     UserModel user;
     user.SetUserPhrases(UserModel::ParseUserPhrases("倉頡中文 qq\n明日 qw\n", d));
-    Engine e = MakeEngine(d, user, Options(), true);
+    Engine e = MakeEngine(d, user);
     e.SetBig5Decoder([](uint16_t b) -> char32_t { return b == 0xA4A4 ? U'中' : 0; });
     auto type = [&](const char* s) {
         EngineOutput all;
@@ -484,11 +593,18 @@ void TestPrefixKey(const Dictionary& d) {
     CHECK(type("`.") == u"。");  // 句號, not the full-width full stop ．
     CHECK(type("`[") == u"［");
 
-    // ` after a sentence commits the sentence first.
-    type("a ");
-    CHECK(e.SentenceText() == u"日");
-    CHECK(type("`") == u"日" && e.InPrefix());
+    // In a sentence the result joins it, and Esc only leaves the prefix.
+    Options o = e.GetOptions();
+    o.sentenceMode = true;
+    e.SetOptions(o);
+    CHECK(type("a `").empty() && e.InPrefix());
+    CHECK(e.CompositionText() == u"日`" && e.CaretOffset() == 2 && e.ReadingText() == u"`");
+    CHECK(type("u4e2d ").empty() && e.SentenceText() == u"日中");
+    CHECK(type("`,").empty() && e.SentenceText() == u"日中，");
+    type("`");
     e.Process(Special(Key::Escape), 1);
+    CHECK(!e.InPrefix() && e.SentenceText() == u"日中，");
+    CHECK(e.Process(Special(Key::Enter), 1).commit == u"日中，");
 }
 
 // A sentence scorer that prefers sentences containing a given character.
@@ -531,12 +647,12 @@ void TestWordPairs() {
         e.Process(Special(Key::Space), 1);
     };
     UserModel user;
-    Engine e = MakeEngine(d, user, Options(), true);
+    Engine e = MakeEngine(d, user, Base(), true);
     type(e);
     CHECK(e.SentenceText() == u"曰文");
     CHECK(e.Alternatives().size() >= 2 && e.Alternatives()[0].text == u"曰文");
 
-    Options noPairs;
+    Options noPairs = Base();
     noPairs.wordPairs = false;
     Engine u = MakeEngine(d, user, noPairs, true);
     type(u);
@@ -544,11 +660,11 @@ void TestWordPairs() {
 
     // A sentence scorer (the neural model) can overrule the pairs.
     FakeScorer scorer(u'日');
-    Engine n = MakeEngine(d, user, Options(), true);
+    Engine n = MakeEngine(d, user, Base(), true);
     n.SetSentenceScorer(&scorer);
     type(n);
     CHECK(scorer.calls > 0 && n.SentenceText() == u"日文");
-    Options noNeural;
+    Options noNeural = Base();
     noNeural.neuralRerank = false;
     Engine nn = MakeEngine(d, user, noNeural, true);
     nn.SetSentenceScorer(&scorer);
@@ -556,7 +672,7 @@ void TestWordPairs() {
     CHECK(nn.SentenceText() == u"曰文");
 
     // Learning: committing a sentence records its words and word pairs.
-    Engine l = MakeEngine(d, user, Options(), true);
+    Engine l = MakeEngine(d, user, Base(), true);
     Options learn = l.GetOptions();  // MakeEngine turns learning off.
     learn.learning = true;
     l.SetOptions(learn);
@@ -581,14 +697,14 @@ void TestManualChoiceKept(const Dictionary& d) {
     };
 
     // Without a choice, context changes 日 to 曰.
-    Engine free = MakeEngine(d, user, Options(), true);
+    Engine free = MakeEngine(d, user, Base(), true);
     free.Process(Letter('a'), 1);
     free.Process(Special(Key::Space), 1);
     typeGuo(free);
     CHECK(free.SentenceText() == u"曰國");
 
     // Picked by number / mouse while typing the code.
-    Engine e = MakeEngine(d, user, Options(), true);
+    Engine e = MakeEngine(d, user, Base(), true);
     e.SetSentenceScorer(&prefersYue);
     e.Process(Letter('a'), 1);
     size_t ri = indexOf(e, u"日");
@@ -600,7 +716,7 @@ void TestManualChoiceKept(const Dictionary& d) {
     // Picked by moving the highlight to 曰, then Space: stays 曰 although
     // both the dictionary and the scorer prefer 日 before 文.
     FakeScorer prefersRi(u'日');
-    Options shown;
+    Options shown = Base();
     shown.codeCandidates = true;
     Engine h = MakeEngine(d, user, shown, true);
     h.SetSentenceScorer(&prefersRi);
@@ -615,7 +731,7 @@ void TestManualChoiceKept(const Dictionary& d) {
     CHECK(h.SentenceText() == u"曰文");
 
     // Picked with ↓ in the sentence, then more typing and editing around it.
-    Engine c = MakeEngine(d, user, Options(), true);
+    Engine c = MakeEngine(d, user, Base(), true);
     c.SetSentenceScorer(&prefersYue);
     c.Process(Letter('a'), 1);
     c.Process(Special(Key::Space), 1);
@@ -646,6 +762,218 @@ void TestManualChoiceKept(const Dictionary& d) {
     CHECK(c.Process(Special(Key::Enter), 1).commit == u"曰國");
 }
 
+// A code with only predictions, with the hints beside them turned off.
+void TestPredictionHints(const Dictionary& d) {
+    Options o = Base();
+    o.codeHints = CodeHints::None;
+    UserModel user;
+    auto typeOi = [](Engine& e) {
+        e.Process(Letter('o'), 1);
+        e.Process(Letter('i'), 1);
+        CHECK(!e.Candidates().empty() && e.Candidates()[0].text == u"倉" && e.Candidates()[0].hint.empty());
+    };
+    Engine space = MakeEngine(d, user, o, true);
+    typeOi(space);
+    space.Process(Special(Key::Space), 1);
+    CHECK(space.SentenceText() == u"倉");
+    CHECK(space.Buffer().empty());
+
+    Engine enter = MakeEngine(d, user, o, true);
+    typeOi(enter);
+    CHECK(enter.Process(Special(Key::Enter), 1).commit.empty());  // The code is not finished.
+    CHECK(enter.Buffer() == "oi");
+
+    // ↓ does nothing before the code is finished.
+    Engine down = MakeEngine(d, user, o, true);
+    typeOi(down);
+    down.Process(Special(Key::Down), 1);
+    CHECK(down.SentenceText().empty() && down.Buffer() == "oi");
+    down.Process(Special(Key::Escape), 1);
+    CHECK(down.Cursor() == 0);
+    down.Process(Letter('l'), 1);
+    down.Process(Special(Key::Space), 1);
+    CHECK(down.SentenceText() == u"中");
+
+    // The other two choices: the remaining keys, or the whole code.
+    for (auto [hints, expected] : {std::pair{CodeHints::Remaining, "ar"}, std::pair{CodeHints::Full, "oiar"}}) {
+        o.codeHints = hints;
+        Engine e = MakeEngine(d, user, o, true);
+        e.Process(Letter('o'), 1);
+        e.Process(Letter('i'), 1);
+        CHECK(!e.Candidates().empty() && e.Candidates()[0].text == u"倉" && e.Candidates()[0].hint == expected);
+    }
+}
+
+// What is typed in the middle of a sentence stays there when it is committed.
+void TestCommitAtCursor(const Dictionary& d) {
+    UserModel user;
+    Options o = Base();
+    o.learning = false;
+    // 日|中, with the cursor between the two.
+    auto make = [&] {
+        Engine e = MakeEngine(d, user, o, true);
+        for (char c : {'a', 'l'}) {
+            e.Process(Letter(c), 1);
+            e.Process(Special(Key::Space), 1);
+        }
+        e.Process(Special(Key::Left), 1);
+        CHECK(e.SentenceText() == u"日中" && e.Cursor() == 1);
+        return e;
+    };
+    Engine comma = make();
+    auto out = comma.Process(Ch(','), 1);
+    CHECK(out.consumed && out.commit.empty());  // It joins the sentence.
+    CHECK(comma.SentenceText() == u"日，中" && comma.Cursor() == 2 && comma.CaretOffset() == 2);
+    comma.Process(Special(Key::Backspace), 1);
+    CHECK(comma.SentenceText() == u"日中" && comma.Cursor() == 1);
+    comma.Process(Ch(','), 1);
+    comma.Process(Letter('l'), 1);
+    comma.Process(Special(Key::Space), 1);
+    CHECK(comma.Process(Special(Key::Enter), 1).commit == u"日，中中");
+
+    Engine digit = make();
+    out = digit.Process(Digit(5), 1);
+    CHECK(out.commit.empty() && digit.SentenceText() == u"日5中");
+
+    // Punctuation in a sentence is not learned.
+    Engine learn = make();
+    o.learning = true;
+    learn.SetOptions(o);
+    learn.Process(Ch(','), 1);
+    learn.Process(Special(Key::Enter), 1);
+    CHECK(user.Lookup(u"日", nullptr) && !user.Lookup(u"，", nullptr) && !user.Lookup(u"日 ，", nullptr));
+    o.learning = false;
+
+    Engine shift = make();
+    shift.Process(Letter('a'), 1);
+    out = shift.SetChinese(false);
+    CHECK(out.commit.empty() && shift.SentenceText() == u"日中" && shift.Cursor() == 1);
+
+    // Enter waits for the code to be finished.
+    Engine enter = make();
+    for (char c : std::string("enxi")) enter.Process(Letter(c), 1);
+    out = enter.Process(Special(Key::Enter), 1);
+    CHECK(out.consumed && out.commit.empty() && enter.Buffer() == "enxi");
+
+    Engine end = make();
+    end.Process(Special(Key::End), 1);
+    out = end.Process(Ch(','), 1);
+    CHECK(out.commit.empty() && end.SentenceText() == u"日中，");
+
+    Engine prefix = make();
+    out = prefix.Process(Ch('`'), 1);
+    CHECK(out.commit.empty() && prefix.InPrefix() && prefix.CompositionText() == u"日`中");
+}
+
+// The defaults behave like Microsoft New ChangJie 2010.
+void TestMicrosoftBehaviour(const Dictionary& d) {
+    UserModel user;
+    Options o;
+    CHECK(o.version == CangjieVersion::V3 && !o.association && !o.prediction && !o.chinesePunctuation);
+    auto make = [&](const char* codes) {
+        Engine e = MakeEngine(d, user, o, true);
+        e.SetChinesePunct(o.chinesePunctuation);
+        for (const char* c = codes; *c; ++c) {
+            e.Process(Letter(*c), 1);
+            e.Process(Special(Key::Space), 1);
+        }
+        return e;
+    };
+    auto ctrl = [](char32_t c) {
+        KeyInput k = Ch(c);
+        k.ctrl = true;
+        return k;
+    };
+
+    // Spaces, half-width punctuation and digits join the sentence.
+    Engine e = make("l");
+    CHECK(e.Process(Special(Key::Space), 1).commit.empty());
+    e.Process(Ch(','), 1);
+    e.Process(Digit(5), 1);
+    CHECK(e.SentenceText() == u"中 ,5");
+    // So does English, until Enter.
+    CHECK(e.SetChinese(false).commit.empty());
+    CHECK(e.WouldConsume(Letter('o')));
+    e.Process(Letter('o'), 1);
+    e.Process(Special(Key::Space), 1);
+    e.SetChinese(true);
+    e.Process(Letter('l'), 1);
+    e.Process(Special(Key::Space), 1);
+    CHECK(e.Process(Special(Key::Enter), 1).commit == u"中 ,5o 中");
+    e.SetChinese(false);
+    CHECK(!e.WouldConsume(Letter('o')));  // No sentence: plain English.
+
+    // Ctrl+punctuation is the Chinese form; other shortcuts pass through.
+    Engine c = make("");
+    CHECK(c.Process(ctrl(','), 1).consumed && c.SentenceText() == u"，");
+    CHECK(!c.WouldConsume(ctrl('/')));
+    CHECK(c.SetChinese(false).commit.empty() && !c.WouldConsume(ctrl(',')));
+
+    // Punctuation and Shift drop a half-typed code.
+    Engine half = make("l");
+    half.Process(Letter('a'), 1);
+    half.Process(Ch(','), 1);
+    CHECK(half.SentenceText() == u"中,");
+    Engine alone = make("");
+    alone.Process(Letter('a'), 1);
+    CHECK(alone.Process(Ch(','), 1).commit == u"," && !alone.IsComposing());
+    alone.Process(Letter('a'), 1);
+    CHECK(alone.SetChinese(false).commit.empty() && !alone.IsComposing());
+
+    // ↑ changes the character; after the last choice it opens the list, where
+    // only Enter, a number or Esc does anything.
+    Engine up = make("a");
+    CHECK(up.SentenceText() == u"日");
+    up.Process(Special(Key::Up), 1);
+    CHECK(up.SentenceText() == u"曰" && !up.CandidatesVisible() && up.Cursor() == 1);
+    up.Process(Special(Key::Up), 1);
+    CHECK(up.SentenceText() == u"曰" && up.CandidatesVisible());
+    for (const KeyInput& k : {Special(Key::Space), Special(Key::Backspace), Special(Key::Right), Letter('l')})
+        up.Process(k, 1);
+    CHECK(up.SentenceText() == u"曰" && up.CandidatesVisible() && up.Buffer().empty());
+    up.Process(Digit(1), 1);
+    CHECK(up.SentenceText() == u"日" && !up.CandidatesVisible());
+
+    // Z after the first key is a wildcard.
+    Engine z = make("");
+    for (char k : std::string("ozr")) z.Process(Letter(k), 1);
+    CHECK(z.Buffer() == "o*r");
+    z.Reset();
+    for (char k : std::string("zxab")) z.Process(Letter(k), 1);
+    CHECK(z.Buffer() == "zxab");  // A symbol code.
+
+    // The options that bring the other behaviour back.
+    o.zWildcard = false;
+    o.spaceCommits = true;
+    o.punctuationCommits = true;
+    Engine old = make("l");
+    CHECK(old.Process(Special(Key::Space), 1).commit == u"中");
+    old = make("l");
+    CHECK(old.Process(Ch(','), 1).commit == u"中,");
+    old = make("l");
+    CHECK(old.Process(Digit(5), 1).commit.empty());  // Not the end of a sentence.
+    old = make("");
+    for (char k : std::string("oz")) old.Process(Letter(k), 1);
+    CHECK(old.Buffer() == "oz");
+}
+
+// Leaving the text field keeps the converted sentence, not a half-typed code.
+void TestFinish(const Dictionary& d) {
+    UserModel user;
+    Engine e = MakeEngine(d, user, Base(), true);
+    e.SetOptions(Base());  // MakeEngine turns learning off.
+    CHECK(e.Finish(1).empty());
+    e.Process(Letter('l'), 1);
+    CHECK(e.Finish(1).empty() && !e.IsComposing());
+
+    e.Process(Letter('l'), 1);
+    e.Process(Special(Key::Space), 1);
+    e.Process(Letter('a'), 1);
+    CHECK(e.Finish(1) == u"中");
+    CHECK(!e.IsComposing() && !e.IsAssociation() && e.CompositionText().empty());
+    CHECK(user.Lookup(u"中", nullptr));  // Learned, as with Enter.
+}
+
 }  // namespace
 
 int main() {
@@ -663,13 +991,19 @@ int main() {
     TestOverflowAndPunctuation(dict);
     TestModes(dict);
     TestAssociationAndLearning(dict);
+    TestAssociationPages();
     TestUserPhrases(dict);
     TestSentenceMode(dict);
     TestMixedVersions(dict);
     TestQuick(dict);
+    TestQuickUserWords(dict);
     TestPrefixKey(dict);
     TestWordPairs();
     TestManualChoiceKept(dict);
+    TestPredictionHints(dict);
+    TestCommitAtCursor(dict);
+    TestFinish(dict);
+    TestMicrosoftBehaviour(dict);
     if (g_failures == 0) std::printf("All engine tests passed.\n");
     return g_failures == 0 ? 0 : 1;
 }

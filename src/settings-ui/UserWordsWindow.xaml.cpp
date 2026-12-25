@@ -20,7 +20,6 @@ using namespace winrt::Microsoft::UI::Xaml::Controls;
 using namespace winrt::Microsoft::UI::Xaml::Input;
 using namespace winrt::Windows::Foundation;
 using NovaUi::H;
-using NovaUi::U16;
 using nova::AppendCodePoint;
 using nova::CodePoints;
 using nova::Utf8ToUtf16;
@@ -139,7 +138,7 @@ void UserWordsWindow::UpdateCommands() {
     ImportButton().IsEnabled(user);
     ExportButton().IsEnabled(user);
     SortShortcutButton().IsEnabled(user);
-    Title(hstring(NovaUi::kUserWordsTitle) + (userDirty_ || learnedDirty_ ? L" *" : L""));
+    Title(hstring(NovaUi::kUserWordsTitle) + (userDirty_ || learnedDirty_ ? NovaUi::kUnsavedMark : L""));
     TitleText().Text(Title());
 }
 

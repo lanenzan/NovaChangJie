@@ -39,13 +39,26 @@ bool IsCode(std::string_view s) {
     return true;
 }
 
-std::vector<std::string_view> SplitTokens(std::string_view s, char sep) {
+std::vector<std::string_view> SplitTokens(std::string_view s) {
     std::vector<std::string_view> out;
     size_t start = 0;
     while (start < s.size()) {
         size_t end = start;
-        while (end < s.size() && s[end] != sep && !(sep == ' ' && IsSpace(s[end]))) ++end;
+        while (end < s.size() && !IsSpace(s[end])) ++end;
         if (end > start) out.push_back(s.substr(start, end - start));
+        start = end + 1;
+    }
+    return out;
+}
+
+// Splits "ab,,a" at the commas. Empty items stay: the position says which
+// character a code is for.
+std::vector<std::string_view> SplitCodes(std::string_view s) {
+    std::vector<std::string_view> out;
+    size_t start = 0;
+    while (start <= s.size()) {
+        size_t end = std::min(s.find(',', start), s.size());
+        out.push_back(s.substr(start, end - start));
         start = end + 1;
     }
     return out;
@@ -152,15 +165,15 @@ std::vector<UserPhrase> UserModel::ParseUserPhrases(std::string_view utf8, const
         line = Trim(line);
         if (line.empty() || line[0] == '#') continue;
         // "word [shortcut] [@5:code,code,...] [@3:code,code,...]"
-        std::vector<std::string_view> tokens = SplitTokens(line, ' ');
+        std::vector<std::string_view> tokens = SplitTokens(line);
         UserPhrase p;
         p.text = Utf8ToUtf16(tokens[0]);
         if (p.text.empty()) continue;
         std::vector<std::string_view> chosen5, chosen3;
         for (size_t i = 1; i < tokens.size(); ++i) {
             std::string_view t = tokens[i];
-            if (t.substr(0, 3) == "@5:") chosen5 = SplitTokens(t.substr(3), ',');
-            else if (t.substr(0, 3) == "@3:") chosen3 = SplitTokens(t.substr(3), ',');
+            if (t.substr(0, 3) == "@5:") chosen5 = SplitCodes(t.substr(3));
+            else if (t.substr(0, 3) == "@3:") chosen3 = SplitCodes(t.substr(3));
             else if (IsCode(t)) p.shortcut = std::string(t);
         }
         p.code5 = DeriveFor(p.text, dict, false, chosen5);
@@ -189,6 +202,14 @@ std::vector<UserPhrase> UserModel::UserPhrasesForCode(std::string_view code, boo
 std::vector<UserPhrase> UserModel::AllUserPhrases() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return phrases_;
+}
+
+std::vector<std::u16string> UserModel::FindUserWords(const std::function<bool(std::u16string_view)>& match) const {
+    std::vector<std::u16string> out;
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& p : phrases_)
+        if (match(p.text)) out.push_back(p.text);
+    return out;
 }
 
 }  // namespace nova

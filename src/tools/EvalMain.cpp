@@ -4,16 +4,17 @@
 //
 //   ncj-eval --dict nova.dict --text heldout.txt [--quick] [--cj3]
 //            [--unigram] [--neural] [--limit N] [--show N] [--dump alternatives.tsv]
-//            [--beam N] [--alts N] [--first N] [--per-word N] [--canto P]
+//            [--beam N] [--alts N] [--first N] [--per-word N] [--canto P] [--rare P]
+//            [--min-phrase PCT]
 //
 // --neural re-ranks with the running NovaChangJieLM helper (Windows only).
 // --dump writes "truth<TAB>text<TAB>score..." with the engine's best few
 // conversions of every phrase, for re-scoring experiments.
+// --min-phrase exits with 1 when phrase accuracy is below PCT, for ctest.
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -31,7 +32,8 @@ namespace {
 int Usage() {
     std::cerr << "usage: ncj-eval --dict <nova.dict> --text <phrases.txt> [--quick] [--cj3]\n"
                  "                [--unigram] [--neural] [--limit <n>] [--show <n>] [--dump <file>]\n"
-                 "                [--beam <n>] [--alts <n>] [--first <n>] [--per-word <n>] [--canto <p>]\n";
+                 "                [--beam <n>] [--alts <n>] [--first <n>] [--per-word <n>] [--canto <p>] [--rare <p>]\n"
+                 "                [--min-phrase <pct>]\n";
     return 2;
 }
 
@@ -54,7 +56,7 @@ KeyInput SpaceKey() {
 int main(int argc, char** argv) {
     std::string dictPath, textPath, dumpPath;
     bool quick = false, cj3 = false, unigram = false, neural = false;
-    double canto = -1;
+    double canto = -1, rare = -1, minPhrase = -1;
     size_t limit = SIZE_MAX, show = 0, beam = 0, alts = 0, first = 0, perWord = 0;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -73,6 +75,8 @@ int main(int argc, char** argv) {
         else if (arg == "--first") first = std::strtoul(value().c_str(), nullptr, 10);
         else if (arg == "--per-word") perWord = std::strtoul(value().c_str(), nullptr, 10);
         else if (arg == "--canto") canto = std::strtod(value().c_str(), nullptr);
+        else if (arg == "--rare") rare = std::strtod(value().c_str(), nullptr);
+        else if (arg == "--min-phrase") minPhrase = std::strtod(value().c_str(), nullptr);
         else return Usage();
     }
     if (dictPath.empty() || textPath.empty()) return Usage();
@@ -104,6 +108,7 @@ int main(int argc, char** argv) {
     if (first) o.sentenceFirstChars = first;
     if (perWord) o.sentenceBeamPerWord = perWord;
     if (canto >= 0) o.cantonesePenalty = canto;
+    if (rare >= 0) o.outsideBig5Penalty = rare;
     Engine engine;
     engine.SetDictionary(&dict);
     engine.SetUserModel(&user);
@@ -152,7 +157,7 @@ int main(int argc, char** argv) {
         engine.Reset();
         for (const std::string& code : codes) {
             for (char c : code) engine.Process(LetterKey(c), 0);
-            engine.Process(SpaceKey(), 0);
+            if (!engine.Buffer().empty()) engine.Process(SpaceKey(), 0);  // 速成 places the character itself.
         }
         std::vector<char32_t> got = CodePoints(engine.SentenceText());
         if (dump.is_open()) {
@@ -181,6 +186,11 @@ int main(int argc, char** argv) {
     std::printf("%s%s: %zu phrases, %zu characters (%zu skipped)\n", quick ? "quick" : "cangjie",
                 cj3 ? "3" : "5", phrases, chars, skipped);
     std::printf("  characters correct: %.2f%%\n", 100.0 * correct / chars);
-    std::printf("  phrases correct:    %.2f%%\n", 100.0 * exact / phrases);
+    const double phraseAccuracy = 100.0 * exact / phrases;
+    std::printf("  phrases correct:    %.2f%%\n", phraseAccuracy);
+    if (minPhrase >= 0 && phraseAccuracy < minPhrase) {
+        std::fprintf(stderr, "FAIL: phrase accuracy %.2f%% is below %.2f%%\n", phraseAccuracy, minPhrase);
+        return 1;
+    }
     return 0;
 }
