@@ -37,15 +37,21 @@ bool IsOwnWindow(HWND hwnd) {
 }
 
 void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
-    if (!hwnd || IsOwnWindow(hwnd)) return;
+    if (!hwnd || IsOwnWindow(hwnd)) {
+        return;
+    }
     g_target = hwnd;
     // Windows can move this window behind the one that comes to the front, such
     // as the 使用者造詞工具, although it is marked as always on top.
-    if (g_pad) NovaUi::RaiseInputPad(g_pad);
+    if (g_pad) {
+        NovaUi::RaiseInputPad(g_pad);
+    }
 }
 
 LRESULT CALLBACK PadProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR) {
-    if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (msg == WM_MOUSEACTIVATE) {
+        return MA_NOACTIVATE;
+    }
     if (msg == WM_NCDESTROY) {
         g_pad = nullptr;
         RemovePropW(hwnd, NovaUi::kInputPadProp);
@@ -56,16 +62,23 @@ LRESULT CALLBACK PadProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT
 
 bool FocusTarget() {
     HWND now = GetForegroundWindow();
-    if (now && !IsOwnWindow(now)) return true;
-    if (!IsWindow(g_target)) return false;
+    if (now && !IsOwnWindow(now)) {
+        return true;
+    }
+    if (!IsWindow(g_target)) {
+        return false;
+    }
     SetForegroundWindow(g_target);
-    for (int i = 0; i < 20 && GetForegroundWindow() != g_target; ++i) Sleep(5);
+    for (int i = 0; i < 20 && GetForegroundWindow() != g_target; ++i) {
+        Sleep(5);
+    }
     return GetForegroundWindow() == g_target;
 }
 
 void Send(std::vector<INPUT>& inputs) {
-    if (!inputs.empty() && FocusTarget())
+    if (!inputs.empty() && FocusTarget()) {
         SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT));
+    }
 }
 
 void TypeText(std::wstring_view text) {
@@ -94,7 +107,9 @@ void TypeKey(WORD vk) {
     in.type = INPUT_KEYBOARD;
     in.ki.wVk = vk;
     in.ki.wScan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
-    if (vk == VK_DELETE || (vk >= VK_LEFT && vk <= VK_DOWN)) in.ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+    if (vk == VK_DELETE || (vk >= VK_LEFT && vk <= VK_DOWN)) {
+        in.ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+    }
     std::vector<INPUT> inputs{in};
     in.ki.dwFlags |= KEYEVENTF_KEYUP;
     inputs.push_back(in);
@@ -106,8 +121,11 @@ bool IsHan(char32_t c) {
 }
 
 bool IsTraditionalChinese(std::wstring_view name) {
-    for (std::wstring_view part : {L"繁體", L"繁体", L"Traditional", L"台灣", L"香港"})
-        if (name.find(part) != std::wstring_view::npos) return true;
+    for (std::wstring_view part : {L"繁體", L"繁体", L"Traditional", L"台灣", L"香港"}) {
+        if (name.find(part) != std::wstring_view::npos) {
+            return true;
+        }
+    }
     return false;
 }
 
@@ -119,7 +137,9 @@ void HandwritingWindow::InitializeComponent() {
     HWINEVENTHOOK hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnForeground, 0, 0,
                                          WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     Closed([hook](auto&&, auto&&) {
-        if (hook) UnhookWinEvent(hook);
+        if (hook) {
+            UnhookWinEvent(hook);
+        }
     });
 
     NovaUi::SetupWindow(*this, TitleBar(), kWidth, kHeight);
@@ -141,7 +161,8 @@ void HandwritingWindow::InitializeComponent() {
     // The client area must hold the content whatever the frame's thickness.
     const double scale = GetDpiForWindow(hwnd) / 96.0;
     auto work = Microsoft::UI::Windowing::DisplayArea::GetFromWindowId(
-                    appWindow.Id(), Microsoft::UI::Windowing::DisplayAreaFallback::Nearest).WorkArea();
+                    appWindow.Id(), Microsoft::UI::Windowing::DisplayAreaFallback::Nearest)
+                    .WorkArea();
     const int width = std::min(static_cast<int>(kWidth * scale), work.Width);
     const int title = static_cast<int>(kTitleHeight * scale);
     // On a small screen the content shrinks in proportion (the Viewbox).
@@ -177,15 +198,21 @@ void HandwritingWindow::ReadOptions() {
 
 // The settings may have changed since this window was last used.
 void HandwritingWindow::Root_PointerEntered(IInspectable const&, PointerArgs const&) {
-    if (drawing_ || nova::OptionsRevision() == revision_) return;
+    if (drawing_ || nova::OptionsRevision() == revision_) {
+        return;
+    }
     const nova::Charset charset = charset_;
     const bool cj3 = cj3_;
     ReadOptions();
     if (cj3 != cj3_) {
         LastTyped().Text(L"");
-        if (!candidates_.empty()) ShowCandidates();
+        if (!candidates_.empty()) {
+            ShowCandidates();
+        }
     }
-    if (charset != charset_ && (mode_ == Strokes || mode_ == Radical)) ShowMode();
+    if (charset != charset_ && (mode_ == Strokes || mode_ == Radical)) {
+        ShowMode();
+    }
 }
 
 // Read in the background, the small file first; each then refreshes what is
@@ -197,12 +224,16 @@ fire_and_forget HandwritingWindow::LoadCodes() {
     hanzi_.Load(NovaUi::InstallDir() + L"nova-hanzi.txt");
     co_await ui;
     hanziReady_ = true;
-    if (mode_ == Strokes || mode_ == Radical) ShowMode();
+    if (mode_ == Strokes || mode_ == Radical) {
+        ShowMode();
+    }
     co_await resume_background();
     codes_.Load(NovaUi::InstallDir() + L"nova.dict");
     co_await ui;
     codesReady_ = true;
-    if (!candidates_.empty()) ShowCandidates();
+    if (!candidates_.empty()) {
+        ShowCandidates();
+    }
 }
 
 // ---- Drawing ----
@@ -211,7 +242,9 @@ void HandwritingWindow::AddPoint(Point p) {
     p.X = std::clamp(p.X, 0.0f, static_cast<float>(Ink().ActualWidth()));
     p.Y = std::clamp(p.Y, 0.0f, static_cast<float>(Ink().ActualHeight()));
     Stroke& stroke = strokes_.back();
-    if (!stroke.empty() && stroke.back() == p) return;
+    if (!stroke.empty() && stroke.back() == p) {
+        return;
+    }
     stroke.push_back(p);
     auto line = Ink().Children().GetAt(Ink().Children().Size() - 1).as<Shapes::Polyline>();
     line.Points().Append(p);
@@ -219,9 +252,15 @@ void HandwritingWindow::AddPoint(Point p) {
 
 void HandwritingWindow::Ink_PointerPressed(IInspectable const&, PointerArgs const& e) {
     auto point = e.GetCurrentPoint(Ink());
-    if (drawing_ || !point.Properties().IsLeftButtonPressed()) return;
-    if (typed_) ClearInk();
-    if (!Ink().CapturePointer(e.Pointer())) return;
+    if (drawing_ || !point.Properties().IsLeftButtonPressed()) {
+        return;
+    }
+    if (typed_) {
+        ClearInk();
+    }
+    if (!Ink().CapturePointer(e.Pointer())) {
+        return;
+    }
     drawing_ = true;
     pointer_ = point.PointerId();
     Shapes::Polyline line;
@@ -236,15 +275,21 @@ void HandwritingWindow::Ink_PointerPressed(IInspectable const&, PointerArgs cons
 }
 
 void HandwritingWindow::Ink_PointerMoved(IInspectable const&, PointerArgs const& e) {
-    if (!drawing_ || e.Pointer().PointerId() != pointer_) return;
+    if (!drawing_ || e.Pointer().PointerId() != pointer_) {
+        return;
+    }
     auto points = e.GetIntermediatePoints(Ink());  // Newest first.
-    for (uint32_t i = points.Size(); i-- > 0;) AddPoint(points.GetAt(i).Position());
+    for (uint32_t i = points.Size(); i-- > 0;) {
+        AddPoint(points.GetAt(i).Position());
+    }
     e.Handled(true);
 }
 
 // Also the end of a cancelled or interrupted stroke: what was drawn stays.
 void HandwritingWindow::Ink_PointerReleased(IInspectable const&, PointerArgs const& e) {
-    if (!drawing_ || e.Pointer().PointerId() != pointer_) return;
+    if (!drawing_ || e.Pointer().PointerId() != pointer_) {
+        return;
+    }
     drawing_ = false;  // First: releasing the capture comes back here.
     Ink().ReleasePointerCapture(e.Pointer());
     Recognize();
@@ -258,7 +303,9 @@ void HandwritingWindow::ClearInk() {
 }
 
 void HandwritingWindow::Undo_Click(IInspectable const&, ClickArgs const&) {
-    if (strokes_.empty()) return;
+    if (strokes_.empty()) {
+        return;
+    }
     drawing_ = false;
     typed_ = false;
     strokes_.pop_back();
@@ -279,10 +326,14 @@ void HandwritingWindow::Recognize_Click(IInspectable const&, ClickArgs const&) {
 // Chinese one, else all of them (its name may be in another language). Looked
 // up each time until one works, so installing it while the window is open is enough.
 std::vector<InkRecognizer> HandwritingWindow::FindRecognizers() {
-    if (recognizer_) return {recognizer_};
+    if (recognizer_) {
+        return {recognizer_};
+    }
     std::vector<InkRecognizer> all;
     for (auto const& r : container_.GetRecognizers()) {
-        if (IsTraditionalChinese(r.Name())) return {r};
+        if (IsTraditionalChinese(r.Name())) {
+            return {r};
+        }
         all.push_back(r);
     }
     return all;
@@ -294,8 +345,9 @@ IAsyncOperation<bool> HandwritingWindow::RecognizeInk(std::vector<hstring>& foun
     auto strong = get_strong();
     InkStrokeContainer ink;
     InkStrokeBuilder builder;
-    for (const Stroke& stroke : strokes_)
+    for (const Stroke& stroke : strokes_) {
         ink.AddStroke(builder.CreateStroke(single_threaded_vector<Point>(Stroke(stroke))));
+    }
     for (InkRecognizer const& r : FindRecognizers()) {
         container_.SetDefaultRecognizer(r);
         auto results = co_await container_.RecognizeAsync(ink, InkRecognitionTarget::All);
@@ -304,16 +356,22 @@ IAsyncOperation<bool> HandwritingWindow::RecognizeInk(std::vector<hstring>& foun
         for (auto const& result : results) {
             for (hstring const& text : result.GetTextCandidates()) {
                 const auto points = nova::CodePoints(NovaUi::U16(text));
-                if (points.size() != 1 || text == L" ") continue;
+                if (points.size() != 1 || text == L" ") {
+                    continue;
+                }
                 chinese = chinese || IsHan(points.front());
-                if (std::find(found.begin(), found.end(), text) == found.end()) found.push_back(text);
+                if (std::find(found.begin(), found.end(), text) == found.end()) {
+                    found.push_back(text);
+                }
             }
         }
         if (chinese) {
             recognizer_ = r;
             co_return true;
         }
-        if (again_) co_return true;  // The ink changed: the caller starts over.
+        if (again_) {
+            co_return true;  // The ink changed: the caller starts over.
+        }
     }
     found.clear();
     co_return false;
@@ -332,12 +390,16 @@ fire_and_forget HandwritingWindow::Recognize() {
         bool installed = true;
         hstring error;
         try {
-            if (!strokes_.empty()) installed = co_await RecognizeInk(found);
+            if (!strokes_.empty()) {
+                installed = co_await RecognizeInk(found);
+            }
         } catch (hresult_error const& e) {
             error = L"無法辨識：" + e.message();
             recognizer_ = nullptr;  // It may have been removed.
         }
-        if (again_) continue;
+        if (again_) {
+            continue;
+        }
         candidates_ = std::move(found);
         if (!error.empty()) {
             candidates_.clear();
@@ -369,7 +431,9 @@ void HandwritingWindow::ShowCandidates() {
         const hstring code = CodeOf(text);
         Button button = TextButton(text, code);
         button.Click([weak = get_weak()](auto&&, auto&&) {
-            if (auto self = weak.get()) self->typed_ = true;
+            if (auto self = weak.get()) {
+                self->typed_ = true;
+            }
         });
         Candidates().Children().Append(button);
     }
@@ -430,7 +494,9 @@ hstring Count(int strokes) { return to_hstring(strokes) + L" 劃"; }
 
 void Select(ComboBox const& box, std::vector<hstring> const& items, int selected) {
     box.Items().Clear();
-    for (hstring const& item : items) box.Items().Append(box_value(item));
+    for (hstring const& item : items) {
+        box.Items().Append(box_value(item));
+    }
     box.IsEnabled(!items.empty());  // Not to be opened while the data loads.
     box.SelectedIndex(items.empty() ? -1 : std::clamp(selected, 0, static_cast<int>(items.size()) - 1));
 }
@@ -438,7 +504,9 @@ void Select(ComboBox const& box, std::vector<hstring> const& items, int selected
 }  // namespace
 
 hstring HandwritingWindow::CodeOf(hstring const& text) const {
-    if (!codesReady_ || text.empty()) return {};
+    if (!codesReady_ || text.empty()) {
+        return {};
+    }
     auto codes = codes_.Codes(nova::CodePoints(NovaUi::U16(text)).front(), cj3_);
     return codes && !codes->empty() ? NovaUi::H(nova::RadicalsOf(codes->front())) : hstring{};
 }
@@ -448,7 +516,9 @@ void HandwritingWindow::Mode_Click(IInspectable const& sender, ClickArgs const&)
     for (int i = 0; i < ModeCount; ++i) {
         const bool chosen = sender == buttons[i].as<IInspectable>();
         buttons[i].IsChecked(chosen);
-        if (chosen) mode_ = static_cast<Mode>(i);
+        if (chosen) {
+            mode_ = static_cast<Mode>(i);
+        }
     }
     ShowMode();
 }
@@ -460,26 +530,36 @@ void HandwritingWindow::ShowMode() {
     TitleText().Text(title);
     HandwritingPage().Visibility(mode_ == Handwriting ? Visibility::Visible : Visibility::Collapsed);
     BrowsePage().Visibility(mode_ == Handwriting ? Visibility::Collapsed : Visibility::Visible);
-    if (mode_ == Handwriting) return;
+    if (mode_ == Handwriting) {
+        return;
+    }
     const auto radicalOnly = mode_ == Radical ? Visibility::Visible : Visibility::Collapsed;
     RestLabel().Visibility(radicalOnly);
     RestBox().Visibility(radicalOnly);
     RadicalPane().Visibility(radicalOnly);
-    FilterLabel().Text(mode_ == Strokes ? L"總筆劃" : mode_ == Radical ? L"部首筆劃" : L"符號類別");
+    FilterLabel().Text(mode_ == Strokes ? L"總筆劃" : mode_ == Radical ? L"部首筆劃"
+                                                                       : L"符號類別");
 
     filterValues_.clear();
     std::vector<hstring> items;
     if (mode_ == Symbol) {
-        for (auto const& group : kSymbolGroups) items.push_back(group.name);
+        for (auto const& group : kSymbolGroups) {
+            items.push_back(group.name);
+        }
     } else if (hanziReady_) {
         filterValues_ = mode_ == Strokes ? hanzi_.StrokeCounts(charset_) : hanzi_.RadicalStrokeCounts();
-        for (int n : filterValues_) items.push_back(Count(n));
+        for (int n : filterValues_) {
+            items.push_back(Count(n));
+        }
     }
     filling_ = true;
     Select(FilterBox(), items, filter_[mode_]);
     filling_ = false;
-    if (mode_ == Radical) FillRadicals();
-    else FillCharacters();
+    if (mode_ == Radical) {
+        FillRadicals();
+    } else {
+        FillCharacters();
+    }
 }
 
 void HandwritingWindow::FillRadicals() {
@@ -488,7 +568,9 @@ void HandwritingWindow::FillRadicals() {
     const int i = FilterBox().SelectedIndex();
     if (i >= 0) {
         for (auto const& radical : hanzi_.Radicals()) {
-            if (radical.strokes != filterValues_[i]) continue;
+            if (radical.strokes != filterValues_[i]) {
+                continue;
+            }
             radicalValues_.push_back(radical.number);
             items.Append(box_value(radical.text));
         }
@@ -506,7 +588,9 @@ void HandwritingWindow::FillRest() {
     const int i = Radicals().SelectedIndex();
     if (i >= 0) {
         restValues_ = hanzi_.RestCounts(radicalValues_[i], charset_);
-        for (int n : restValues_) items.push_back(Count(n));
+        for (int n : restValues_) {
+            items.push_back(Count(n));
+        }
         restValues_.insert(restValues_.begin(), -1);
         items.insert(items.begin(), L"全部");
     }
@@ -521,33 +605,50 @@ void HandwritingWindow::FillCharacters() {
     const int i = FilterBox().SelectedIndex();
     if (mode_ == Symbol && i >= 0) {
         const SymbolGroup& group = kSymbolGroups[i];
-        for (wchar_t c : group.characters) items.push_back(box_value(hstring(&c, 1)));
-        for (wchar_t c = group.first; c && c <= group.last; ++c) items.push_back(box_value(hstring(&c, 1)));
+        for (wchar_t c : group.characters) {
+            items.push_back(box_value(hstring(&c, 1)));
+        }
+        for (wchar_t c = group.first; c && c <= group.last; ++c) {
+            items.push_back(box_value(hstring(&c, 1)));
+        }
     } else if (mode_ == Strokes && i >= 0) {
-        for (auto const& text : hanzi_.WithStrokes(filterValues_[i], charset_)) items.push_back(box_value(text));
+        for (auto const& text : hanzi_.WithStrokes(filterValues_[i], charset_)) {
+            items.push_back(box_value(text));
+        }
     } else if (mode_ == Radical && Radicals().SelectedIndex() >= 0 && RestBox().SelectedIndex() >= 0) {
         for (auto const& text :
              hanzi_.WithRadical(radicalValues_[Radicals().SelectedIndex()], restValues_[RestBox().SelectedIndex()],
-                                charset_))
+                                charset_)) {
             items.push_back(box_value(text));
+        }
     }
-    BrowseMessage().Text(!items.empty() ? L"" : hanziReady_ ? L"找不到 nova-hanzi.txt，無法查詢。" : L"載入中…");
+    BrowseMessage().Text(!items.empty() ? L"" : hanziReady_ ? L"找不到 nova-hanzi.txt，無法查詢。"
+                                                            : L"載入中…");
     Characters().ItemsSource(single_threaded_vector(std::move(items)));
 }
 
 void HandwritingWindow::Filter_SelectionChanged(IInspectable const&, SelectionChangedEventArgs const&) {
-    if (filling_ || FilterBox().SelectedIndex() < 0) return;
+    if (filling_ || FilterBox().SelectedIndex() < 0) {
+        return;
+    }
     filter_[mode_] = FilterBox().SelectedIndex();
-    if (mode_ == Radical) FillRadicals();
-    else FillCharacters();
+    if (mode_ == Radical) {
+        FillRadicals();
+    } else {
+        FillCharacters();
+    }
 }
 
 void HandwritingWindow::Radicals_SelectionChanged(IInspectable const&, SelectionChangedEventArgs const&) {
-    if (!filling_) FillRest();
+    if (!filling_) {
+        FillRest();
+    }
 }
 
 void HandwritingWindow::Rest_SelectionChanged(IInspectable const&, SelectionChangedEventArgs const&) {
-    if (!filling_) FillCharacters();
+    if (!filling_) {
+        FillCharacters();
+    }
 }
 
 void HandwritingWindow::Characters_ItemClick(IInspectable const&, ItemClickEventArgs const& e) {

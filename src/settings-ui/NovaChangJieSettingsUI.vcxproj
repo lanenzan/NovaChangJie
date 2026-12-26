@@ -36,7 +36,7 @@
     <PackagesDir Condition="'$(PackagesDir)'==''">$(MSBuildThisFileDirectory)..\..\build\settings-ui\packages\</PackagesDir>
     <!-- nova_engine.lib and nova_common.lib from the CMake build (build.ps1 builds them first). -->
     <NovaLibDir Condition="'$(NovaLibDir)'==''">$(MSBuildThisFileDirectory)..\..\build\x64\Release\</NovaLibDir>
-    <NovaVersion Condition="'$(NovaVersion)'==''">1.0.0</NovaVersion>
+    <NovaVersion Condition="'$(NovaVersion)'==''">1.0.1</NovaVersion>
     <OutDir>$(MSBuildThisFileDirectory)..\..\build\settings-ui\bin\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)..\..\build\settings-ui\obj\</IntDir>
     <GeneratedFilesDir>$(IntDir)Generated Files\</GeneratedFilesDir>

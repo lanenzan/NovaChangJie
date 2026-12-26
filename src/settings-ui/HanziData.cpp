@@ -14,14 +14,17 @@ namespace {
 
 // The last `set` that belongs to a charset.
 int LastSet(nova::Charset charset) {
-    return charset == nova::Charset::Big5 ? 0 : charset == nova::Charset::Big5Hkscs ? 1 : 2;
+    return charset == nova::Charset::Big5 ? 0 : charset == nova::Charset::Big5Hkscs ? 1
+                                                                                    : 2;
 }
 
 }  // namespace
 
 bool HanziData::Load(std::wstring const& path) {
     std::ifstream file(path.c_str());
-    if (!file) return false;
+    if (!file) {
+        return false;
+    }
     std::string line;
     while (std::getline(file, line)) {
         std::istringstream in(line);
@@ -49,34 +52,48 @@ bool HanziData::Load(std::wstring const& path) {
 
 std::vector<int> HanziData::StrokeCounts(nova::Charset charset) const {
     std::set<int> counts;
-    for (Item const& c : items_)
-        if (c.set <= LastSet(charset)) counts.insert(c.strokes);
+    for (Item const& c : items_) {
+        if (c.set <= LastSet(charset)) {
+            counts.insert(c.strokes);
+        }
+    }
     return {counts.begin(), counts.end()};
 }
 
 std::vector<int> HanziData::RadicalStrokeCounts() const {
     std::set<int> counts;
-    for (Radical const& r : radicals_) counts.insert(r.strokes);
+    for (Radical const& r : radicals_) {
+        counts.insert(r.strokes);
+    }
     return {counts.begin(), counts.end()};
 }
 
 std::vector<int> HanziData::RestCounts(int radical, nova::Charset charset) const {
     std::set<int> counts;
-    for (Item const& c : items_)
-        if (c.set <= LastSet(charset) && c.radical == radical) counts.insert(c.rest);
+    for (Item const& c : items_) {
+        if (c.set <= LastSet(charset) && c.radical == radical) {
+            counts.insert(c.rest);
+        }
+    }
     return {counts.begin(), counts.end()};
 }
 
 std::vector<hstring> HanziData::WithStrokes(int strokes, nova::Charset charset) const {
     std::vector<hstring> found;
-    for (Item const& c : items_)
-        if (c.set <= LastSet(charset) && c.strokes == strokes) found.push_back(c.text);
+    for (Item const& c : items_) {
+        if (c.set <= LastSet(charset) && c.strokes == strokes) {
+            found.push_back(c.text);
+        }
+    }
     return found;
 }
 
 std::vector<hstring> HanziData::WithRadical(int radical, int rest, nova::Charset charset) const {
     std::vector<hstring> found;
-    for (Item const& c : items_)
-        if (c.set <= LastSet(charset) && c.radical == radical && (rest < 0 || c.rest == rest)) found.push_back(c.text);
+    for (Item const& c : items_) {
+        if (c.set <= LastSet(charset) && c.radical == radical && (rest < 0 || c.rest == rest)) {
+            found.push_back(c.text);
+        }
+    }
     return found;
 }

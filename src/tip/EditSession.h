@@ -16,23 +16,32 @@ public:
     // Runs `fn` inside an edit session on `context`. TF_ES_SYNC is tried first;
     // when the application refuses a synchronous session the work is queued.
     static HRESULT Request(ITfContext* context, TfClientId clientId, DWORD flags, Callback fn) {
-        if (!context) return E_INVALIDARG;
+        if (!context) {
+            return E_INVALIDARG;
+        }
         ComPtr<EditSession> session;
         session.Attach(new (std::nothrow) EditSession(std::move(fn)));
-        if (!session) return E_OUTOFMEMORY;
+        if (!session) {
+            return E_OUTOFMEMORY;
+        }
         HRESULT hrSession = E_FAIL;
         HRESULT hr = context->RequestEditSession(clientId, session.Get(), flags | TF_ES_SYNC, &hrSession);
-        if (hr == TF_E_SYNCHRONOUS || hrSession == TF_E_SYNCHRONOUS)
+        if (hr == TF_E_SYNCHRONOUS || hrSession == TF_E_SYNCHRONOUS) {
             hr = context->RequestEditSession(clientId, session.Get(), flags | TF_ES_ASYNCDONTCARE, &hrSession);
+        }
         return FAILED(hr) ? hr : hrSession;
     }
 
     // Runs `fn` synchronously or not at all (for reads whose result is needed now).
     static HRESULT RequestSync(ITfContext* context, TfClientId clientId, DWORD flags, Callback fn) {
-        if (!context) return E_INVALIDARG;
+        if (!context) {
+            return E_INVALIDARG;
+        }
         ComPtr<EditSession> session;
         session.Attach(new (std::nothrow) EditSession(std::move(fn)));
-        if (!session) return E_OUTOFMEMORY;
+        if (!session) {
+            return E_OUTOFMEMORY;
+        }
         HRESULT hrSession = E_FAIL;
         HRESULT hr = context->RequestEditSession(clientId, session.Get(), flags | TF_ES_SYNC, &hrSession);
         return FAILED(hr) ? hr : hrSession;
@@ -40,7 +49,9 @@ public:
 
     // IUnknown
     STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
-        if (!ppv) return E_INVALIDARG;
+        if (!ppv) {
+            return E_INVALIDARG;
+        }
         if (riid == IID_IUnknown || riid == IID_ITfEditSession) {
             *ppv = static_cast<ITfEditSession*>(this);
             AddRef();
@@ -52,7 +63,9 @@ public:
     STDMETHODIMP_(ULONG) AddRef() override { return ++refs_; }
     STDMETHODIMP_(ULONG) Release() override {
         ULONG r = --refs_;
-        if (r == 0) delete this;
+        if (r == 0) {
+            delete this;
+        }
         return r;
     }
 

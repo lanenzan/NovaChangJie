@@ -35,7 +35,9 @@ void App::OnLaunched(LaunchActivatedEventArgs const&) {
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     const bool userWords = argv && argc >= 2 && _wcsicmp(argv[1], L"/userwords") == 0;
     const bool handwriting = argv && argc >= 2 && _wcsicmp(argv[1], L"/handwriting") == 0;
-    if (argv) LocalFree(argv);
+    if (argv) {
+        LocalFree(argv);
+    }
 
     if (handwriting) {
         // Already open: bring it to the front, without the focus. (Its title
@@ -68,7 +70,9 @@ void App::OnLaunched(LaunchActivatedEventArgs const&) {
 void App::ShowUserWords() {
     if (!g_userWords) {
         // It may be open in another process (started from the language bar).
-        if (NovaUi::ActivateExisting(NovaUi::kUserWordsTitle)) return;
+        if (NovaUi::ActivateExisting(NovaUi::kUserWordsTitle)) {
+            return;
+        }
         g_userWords = make<UserWordsWindow>();
         g_userWords.Closed([](auto&&, auto&&) { g_userWords = nullptr; });
     }

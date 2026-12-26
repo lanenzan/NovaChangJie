@@ -7,11 +7,45 @@
 
 namespace nova {
 
-enum class CangjieVersion : uint32_t { V5 = 0, V3 = 1, Mixed = 2 };  // Mixed: 三五代混打
-enum class Charset : uint32_t { All = 0, Big5Hkscs = 1, Big5 = 2 };
-enum class CandidateOrder : uint32_t { Frequency = 0, Traditional = 1 };
-enum class CodeHints : uint32_t { Full = 0, Remaining = 1, None = 2 };  // 完整字根, 其餘字根, 不顯示
-enum class CandidateLayout : uint32_t { Vertical = 0, Horizontal = 1 };
+enum class CangjieVersion : uint32_t {
+    V5 = 0,
+    V3 = 1,
+    Mixed = 2
+};  // Mixed: 三五代混打
+enum class Charset : uint32_t {
+    All = 0,
+    Big5Hkscs = 1,
+    Big5 = 2
+};
+enum class CandidateOrder : uint32_t {
+    Frequency = 0,
+    Traditional = 1
+};
+enum class CodeHints : uint32_t {
+    Full = 0,
+    Remaining = 1,
+    None = 2
+};  // 完整字根, 其餘字根, 不顯示
+enum class CandidateLayout : uint32_t {
+    Vertical = 0,
+    Horizontal = 1
+};
+// What tapping a Shift key does.
+enum class ShiftAction : uint32_t {
+    CommitBeforeCursor = 0,
+    ToggleChinese = 1,
+    None = 2
+};
+// The arrow key that changes the character at the cursor; the other one lists the choices.
+enum class SwitchKey : uint32_t {
+    None = 0,
+    Up = 1,
+    Down = 2
+};
+enum class PrefixKey : uint32_t {
+    Grave = 0,
+    Apostrophe = 1
+};
 
 // The defaults follow Microsoft New ChangJie / New Quick 2010.
 struct Options {
@@ -35,18 +69,25 @@ struct Options {
     bool zWildcard = true;        // Z after the first key of a code is a wildcard, like *.
     bool spaceCommits = false;    // Sentence mode: Space sends the sentence; off: it types a space.
     bool punctuationCommits = false;  // Sentence mode: ，。；？！ send the sentence.
+    bool escapeCommits = false;   // Sentence mode: Esc sends the sentence; off: it clears it.
+    bool changeHints = true;      // Sentence mode: highlight characters the last conversion changed.
+    SwitchKey switchKey = SwitchKey::Up;  // Sentence mode.
     bool autoCommitUnique = false;  // Commit when only one candidate can match.
     bool autoCommitOnOverflow = false;  // 6th key commits the first candidate.
     bool learning = true;         // Adaptive candidate order.
     bool showLetters = false;     // Show "oiar" instead of 人戈口.
     bool traditionalLook = false; // 傳統模式: radicals in a small box, classic candidate list.
     bool outputSimplified = false;  // 輸出簡體中文.
-    bool shiftToggles = true;     // Tap Shift to switch Chinese / English.
+    ShiftAction leftShift = ShiftAction::ToggleChinese;
+    ShiftAction rightShift = ShiftAction::ToggleChinese;
     bool startInChinese = false;
     bool startFullShape = false;
-    bool chinesePunctuation = false;  // Off: Ctrl+punctuation types ，。；、【】.
+    bool chinesePunctuation = false;
+    bool ctrlPunctuation = true;  // Ctrl+punctuation types ，。；、【】.
+    PrefixKey prefixKey = PrefixKey::Grave;  // 多功能前導字元鍵
     CodeHints codeHints = CodeHints::Remaining;  // Shown beside predicted candidates; wildcard matches show the full code unless None.
-    bool prefixHints = true;      // List what can follow the ` prefix key.
+    bool prefixHints = true;      // List what can follow the prefix key.
+    bool beep = true;             // Beep when a code has no character.
 
     // Sentence search size (not saved; ncj-eval changes them for experiments).
     size_t sentenceBeam = 16;         // Partial sentences kept per position.

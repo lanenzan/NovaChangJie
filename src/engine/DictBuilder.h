@@ -17,7 +17,6 @@ struct BuildOptions {
     uint32_t minExtraWeight = 100;    // LoadExtraWords: smaller (unscaled) weights are dropped.
 };
 
-
 class DictBuilder {
 public:
     // libcangjie "table.txt" (15 whitespace separated columns).

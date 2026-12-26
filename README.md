@@ -39,6 +39,7 @@ Nova ChangJie is an independent project and is not affiliated with Microsoft.
 | 1–9 | Pick a candidate | Digit |
 | Shift+1–9 | – | Pick a suggested next word |
 | ↑ ↓ | – | In a sentence: ↑ changes the character, ↓ lists the choices |
+| Ctrl (tap) | – | In a sentence: left puts back the highlighted characters that changed, right changes them again |
 | PgUp/PgDn | Change page | Change page of suggested next words |
 | `*` or Z | Any keys (wildcard) | `*` |
 | Enter | – | Send the sentence |
@@ -48,9 +49,11 @@ Nova ChangJie is an independent project and is not affiliated with Microsoft.
 | Shift+Space | Full/half width | Full/half width |
 | Ctrl+`,` `.` `;` `'` `[` `]` | Type ，。；、【】 | Type ，。；、【】 |
 
+What Shift, ↑ ↓, Esc, Z, Ctrl+punctuation and the `` ` `` prefix key do can be changed in the settings.
+
 ## Installing
 
-1. Download `NovaChangJie-1.0.0-x64.msi` and run it.
+1. Download `NovaChangJie-1.0.1-x64.msi` and run it.
 2. Switch to **Nova 新倉頡** (ChangJie) or **Nova 新速成** (Quick) with Win+Space.
 
 Settings are in the Start menu under *Nova ChangJie Settings*. To uninstall,

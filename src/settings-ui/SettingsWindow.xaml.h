@@ -13,19 +13,23 @@ struct SettingsWindow : SettingsWindowT<SettingsWindow> {
     void Nav_SelectionChanged(Microsoft::UI::Xaml::Controls::NavigationView const&,
                               Microsoft::UI::Xaml::Controls::NavigationViewSelectionChangedEventArgs const&);
     fire_and_forget ClearHistory_Click(IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+    fire_and_forget ResetOptions_Click(IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
     void OpenUserWords_Click(IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
     void OpenDoc_Click(IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const&);
 
 private:
-    void Load();
+    using Toggle = std::pair<Microsoft::UI::Xaml::Controls::ToggleSwitch, bool nova::Options::*>;
+    std::vector<Toggle> Toggles();
+    // Shows options_ in every control.
+    void ShowOptions();
     void Bind();
-    void Save();
+    bool Save();
     void UpdateDependents();
     void ShowColors();
     void BindColor(Microsoft::UI::Xaml::Controls::Flyout const& flyout,
                    Microsoft::UI::Xaml::Controls::ColorPicker const& picker,
                    Microsoft::UI::Xaml::Controls::Border const& swatch,
-                   Microsoft::UI::Xaml::Controls::Button const& reset, uint32_t nova::Options::*field);
+                   Microsoft::UI::Xaml::Controls::Button const& reset, uint32_t nova::Options::* field);
     void ShowStatus(hstring const& message, Microsoft::UI::Xaml::Controls::InfoBarSeverity severity);
 
     nova::Options options_;

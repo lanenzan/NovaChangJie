@@ -68,14 +68,19 @@ bool SetUseCodeColors(bool use) { return g_useCodeColors.exchange(use) != use; }
 DisplayAttributeInfo::DisplayAttributeInfo(ULONG kind) : kind_(kind < kCount ? kind : 0) { DllAddRef(); }
 
 ULONG DisplayAttributeInfo::KindOf(REFGUID guid) {
-    for (ULONG i = 0; i < kCount; ++i)
-        if (IsEqualGUID(guid, *kGuids[i])) return i;
+    for (ULONG i = 0; i < kCount; ++i) {
+        if (IsEqualGUID(guid, *kGuids[i])) {
+            return i;
+        }
+    }
     return kCount;
 }
 DisplayAttributeInfo::~DisplayAttributeInfo() { DllRelease(); }
 
 STDMETHODIMP DisplayAttributeInfo::QueryInterface(REFIID riid, void** ppv) {
-    if (!ppv) return E_INVALIDARG;
+    if (!ppv) {
+        return E_INVALIDARG;
+    }
     if (riid == IID_IUnknown || riid == IID_ITfDisplayAttributeInfo) {
         *ppv = static_cast<ITfDisplayAttributeInfo*>(this);
         AddRef();
@@ -89,32 +94,44 @@ STDMETHODIMP_(ULONG) DisplayAttributeInfo::AddRef() { return ++refs_; }
 
 STDMETHODIMP_(ULONG) DisplayAttributeInfo::Release() {
     ULONG r = --refs_;
-    if (r == 0) delete this;
+    if (r == 0) {
+        delete this;
+    }
     return r;
 }
 
 STDMETHODIMP DisplayAttributeInfo::GetGUID(GUID* pguid) {
-    if (!pguid) return E_INVALIDARG;
+    if (!pguid) {
+        return E_INVALIDARG;
+    }
     *pguid = *kGuids[kind_];
     return S_OK;
 }
 
 STDMETHODIMP DisplayAttributeInfo::GetDescription(BSTR* pbstrDesc) {
-    if (!pbstrDesc) return E_INVALIDARG;
+    if (!pbstrDesc) {
+        return E_INVALIDARG;
+    }
     *pbstrDesc = SysAllocString(kDescriptions[kind_]);
     return *pbstrDesc ? S_OK : E_OUTOFMEMORY;
 }
 
 STDMETHODIMP DisplayAttributeInfo::GetAttributeInfo(TF_DISPLAYATTRIBUTE* pda) {
-    if (!pda) return E_INVALIDARG;
+    if (!pda) {
+        return E_INVALIDARG;
+    }
     *pda = *kAttributes[kind_];
     if ((kind_ == 2 || kind_ == 3) && !g_useCodeColors.load()) {
         pda->crText = kInputAttribute.crText;
         pda->crLine = kInputAttribute.crLine;
         return S_OK;
     }
-    if (kind_ == 2) pda->crText.cr = pda->crLine.cr = g_errorColor.load();
-    if (kind_ == 3) pda->crText.cr = pda->crLine.cr = g_codeColor.load();
+    if (kind_ == 2) {
+        pda->crText.cr = pda->crLine.cr = g_errorColor.load();
+    }
+    if (kind_ == 3) {
+        pda->crText.cr = pda->crLine.cr = g_codeColor.load();
+    }
     return S_OK;
 }
 
@@ -125,7 +142,9 @@ EnumDisplayAttributeInfo::EnumDisplayAttributeInfo() { DllAddRef(); }
 EnumDisplayAttributeInfo::~EnumDisplayAttributeInfo() { DllRelease(); }
 
 STDMETHODIMP EnumDisplayAttributeInfo::QueryInterface(REFIID riid, void** ppv) {
-    if (!ppv) return E_INVALIDARG;
+    if (!ppv) {
+        return E_INVALIDARG;
+    }
     if (riid == IID_IUnknown || riid == IID_IEnumTfDisplayAttributeInfo) {
         *ppv = static_cast<IEnumTfDisplayAttributeInfo*>(this);
         AddRef();
@@ -139,29 +158,41 @@ STDMETHODIMP_(ULONG) EnumDisplayAttributeInfo::AddRef() { return ++refs_; }
 
 STDMETHODIMP_(ULONG) EnumDisplayAttributeInfo::Release() {
     ULONG r = --refs_;
-    if (r == 0) delete this;
+    if (r == 0) {
+        delete this;
+    }
     return r;
 }
 
 STDMETHODIMP EnumDisplayAttributeInfo::Clone(IEnumTfDisplayAttributeInfo** ppEnum) {
-    if (!ppEnum) return E_INVALIDARG;
+    if (!ppEnum) {
+        return E_INVALIDARG;
+    }
     auto* clone = new (std::nothrow) EnumDisplayAttributeInfo();
-    if (!clone) return E_OUTOFMEMORY;
+    if (!clone) {
+        return E_OUTOFMEMORY;
+    }
     clone->index_ = index_;
     *ppEnum = clone;
     return S_OK;
 }
 
 STDMETHODIMP EnumDisplayAttributeInfo::Next(ULONG ulCount, ITfDisplayAttributeInfo** rgInfo, ULONG* pcFetched) {
-    if (!rgInfo) return E_INVALIDARG;
+    if (!rgInfo) {
+        return E_INVALIDARG;
+    }
     ULONG fetched = 0;
     while (fetched < ulCount && index_ < DisplayAttributeInfo::kCount) {
         auto* info = new (std::nothrow) DisplayAttributeInfo(index_);
-        if (!info) break;
+        if (!info) {
+            break;
+        }
         rgInfo[fetched++] = info;
         ++index_;
     }
-    if (pcFetched) *pcFetched = fetched;
+    if (pcFetched) {
+        *pcFetched = fetched;
+    }
     return fetched == ulCount ? S_OK : S_FALSE;
 }
 

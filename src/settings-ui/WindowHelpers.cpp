@@ -20,7 +20,9 @@ std::wstring InstallDir() {
     std::wstring dir = AppDir();  // ...\ui\  ->  ...\ .
     if (dir.size() > 1) {
         size_t slash = dir.find_last_of(L'\\', dir.size() - 2);
-        if (slash != std::wstring::npos) return dir.substr(0, slash + 1);
+        if (slash != std::wstring::npos) {
+            return dir.substr(0, slash + 1);
+        }
     }
     return dir;
 }
@@ -38,7 +40,9 @@ void SetupWindow(Window const& window, UIElement const& titleBar, int width, int
 
     AppWindow appWindow = window.AppWindow();
     std::wstring icon = AppDir() + L"Assets\\NovaChangJie.ico";
-    if (GetFileAttributesW(icon.c_str()) != INVALID_FILE_ATTRIBUTES) appWindow.SetIcon(icon);
+    if (GetFileAttributesW(icon.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        appWindow.SetIcon(icon);
+    }
 
     HWND hwnd = WindowHandle(window);
     const double scale = GetDpiForWindow(hwnd) / 96.0;
@@ -55,9 +59,15 @@ void OpenWithShell(std::wstring const& path) {
 
 bool ActivateExisting(wchar_t const* title) {
     HWND existing = FindWindowW(nullptr, title);
-    if (!existing) existing = FindWindowW(nullptr, (std::wstring(title) + kUnsavedMark).c_str());
-    if (!existing) return false;
-    if (IsIconic(existing)) ShowWindow(existing, SW_RESTORE);
+    if (!existing) {
+        existing = FindWindowW(nullptr, (std::wstring(title) + kUnsavedMark).c_str());
+    }
+    if (!existing) {
+        return false;
+    }
+    if (IsIconic(existing)) {
+        ShowWindow(existing, SW_RESTORE);
+    }
     SetForegroundWindow(existing);
     return true;
 }
@@ -65,11 +75,16 @@ bool ActivateExisting(wchar_t const* title) {
 void RaiseInputPad(HWND pad) {
     if (!pad) {
         EnumWindows([](HWND hwnd, LPARAM result) -> BOOL {
-            if (!GetPropW(hwnd, kInputPadProp)) return TRUE;
+            if (!GetPropW(hwnd, kInputPadProp)) {
+                return TRUE;
+            }
             *reinterpret_cast<HWND*>(result) = hwnd;
             return FALSE;
-        }, reinterpret_cast<LPARAM>(&pad));
-        if (!pad) return;
+        },
+                    reinterpret_cast<LPARAM>(&pad));
+        if (!pad) {
+            return;
+        }
     }
     SetWindowPos(pad, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }

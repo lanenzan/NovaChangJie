@@ -32,15 +32,20 @@ hstring Ascii(std::string const& s) { return hstring(std::wstring(s.begin(), s.e
 
 std::string FromAscii(hstring const& s) {
     std::string out;
-    for (wchar_t c : s) out += c < 128 ? static_cast<char>(c) : '?';
+    for (wchar_t c : s) {
+        out += c < 128 ? static_cast<char>(c) : '?';
+    }
     return out;
 }
 
 // The word typed in the editor without spaces and line breaks.
 std::u16string CleanWord(hstring const& text) {
     std::u16string out;
-    for (wchar_t c : text)
-        if (c != L'\r' && c != L'\n' && c != L' ' && c != L'\t' && c != L'\x3000') out += static_cast<char16_t>(c);
+    for (wchar_t c : text) {
+        if (c != L'\r' && c != L'\n' && c != L' ' && c != L'\t' && c != L'\x3000') {
+            out += static_cast<char16_t>(c);
+        }
+    }
     return out;
 }
 
@@ -48,16 +53,23 @@ std::u16string CleanWord(hstring const& text) {
 std::wstring PickFile(HWND owner, bool save) {
     com_ptr<IFileDialog> dialog;
     if (FAILED(CoCreateInstance(save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
-                                IID_PPV_ARGS(dialog.put()))))
+                                IID_PPV_ARGS(dialog.put())))) {
         return {};
+    }
     const COMDLG_FILTERSPEC types[] = {{L"文字檔 (*.txt)", L"*.txt"}, {L"所有檔案 (*.*)", L"*.*"}};
     dialog->SetFileTypes(save ? 1 : 2, types);
     dialog->SetDefaultExtension(L"txt");
-    if (save) dialog->SetFileName(L"user_phrases.txt");
-    if (FAILED(dialog->Show(owner))) return {};
+    if (save) {
+        dialog->SetFileName(L"user_phrases.txt");
+    }
+    if (FAILED(dialog->Show(owner))) {
+        return {};
+    }
     com_ptr<IShellItem> item;
     wil::unique_cotaskmem_string path;
-    if (FAILED(dialog->GetResult(item.put())) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) return {};
+    if (FAILED(dialog->GetResult(item.put())) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+        return {};
+    }
     return path.get();
 }
 
@@ -71,14 +83,17 @@ void UserWordsWindow::InitializeComponent() {
     Words().ItemsSource(items_);
 
     cj3_ = nova::LoadOptions().version == nova::CangjieVersion::V3;
-    if (!table_.Load(NovaUi::InstallDir() + L"nova.dict"))
+    if (!table_.Load(NovaUi::InstallDir() + L"nova.dict")) {
         ShowStatus(L"找不到 nova.dict，無法顯示字根。", InfoBarSeverity::Warning);
+    }
     user_ = nova::LoadUserWords();
     learned_ = nova::LoadLearnedWords();
 
     // Unsaved changes: ask before closing.
     AppWindow().Closing([this](auto&&, Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args) {
-        if (closing_ || (!userDirty_ && !learnedDirty_)) return;
+        if (closing_ || (!userDirty_ && !learnedDirty_)) {
+            return;
+        }
         args.Cancel(true);
         ConfirmClose();
     });
@@ -95,12 +110,15 @@ void UserWordsWindow::Refresh(int selectWord) {
     for (size_t i = 0; i < words.size(); ++i) {
         const nova::UserWord& w = words[i];
         if (!filter_.empty() && w.text.find(filter_) == std::u16string::npos &&
-            !(view_ == View::User && !w.shortcut.empty() && Utf8ToUtf16(w.shortcut) == filter_))
+            !(view_ == View::User && !w.shortcut.empty() && Utf8ToUtf16(w.shortcut) == filter_)) {
             continue;
+        }
         hstring extra = view_ == View::User ? Ascii(w.shortcut) : hstring(std::to_wstring(w.count));
         items_.Append(make<WordItem>(hstring(std::to_wstring(shown + 1)), H(w.text),
                                      H(nova::WordRadicals(w, table_, Cj3())), extra, static_cast<int32_t>(i)));
-        if (static_cast<int>(i) == selectWord) selectRow = shown;
+        if (static_cast<int>(i) == selectWord) {
+            selectRow = shown;
+        }
         ++shown;
     }
     if (selectRow >= 0) {
@@ -109,19 +127,24 @@ void UserWordsWindow::Refresh(int selectWord) {
     }
     const bool empty = items_.Size() == 0;
     EmptyHint().Visibility(empty ? Visibility::Visible : Visibility::Collapsed);
-    EmptyText().Text(!filter_.empty()       ? L"找不到符合的詞彙。"
+    EmptyText().Text(!filter_.empty()      ? L"找不到符合的詞彙。"
                      : view_ == View::User ? L"還沒有使用者造詞。按「新增」建立第一個詞彙。"
                                            : L"還沒有學到的詞彙。");
     std::wstring count = L"詞彙總數：" + std::to_wstring(words.size());
-    if (!filter_.empty()) count += L"，符合：" + std::to_wstring(shown);
+    if (!filter_.empty()) {
+        count += L"，符合：" + std::to_wstring(shown);
+    }
     CountText().Text(count);
     UpdateCommands();
 }
 
 std::vector<int> UserWordsWindow::SelectedWords() {
     std::vector<int> out;
-    for (auto const& item : Words().SelectedItems())
-        if (auto w = item.try_as<NovaSettings::WordItem>()) out.push_back(w.Index());
+    for (auto const& item : Words().SelectedItems()) {
+        if (auto w = item.try_as<NovaSettings::WordItem>()) {
+            out.push_back(w.Index());
+        }
+    }
     return out;
 }
 
@@ -162,22 +185,29 @@ void UserWordsWindow::Sort_Click(IInspectable const& sender, RoutedEventArgs con
     const hstring by = unbox_value<hstring>(sender.as<AppBarButton>().Tag());
     auto& words = Current();
     std::stable_sort(words.begin(), words.end(), [&](const nova::UserWord& a, const nova::UserWord& b) {
-        if (by == L"Reading")
+        if (by == L"Reading") {
             return nova::WordReading(a, table_, Cj3()) < nova::WordReading(b, table_, Cj3());
+        }
         if (by == L"Shortcut") {
-            if (a.shortcut.empty() != b.shortcut.empty()) return !a.shortcut.empty();
+            if (a.shortcut.empty() != b.shortcut.empty()) {
+                return !a.shortcut.empty();
+            }
             return a.shortcut < b.shortcut;
         }
         return a.text < b.text;
     });
-    if (view_ == View::User) userDirty_ = true;  // The order is saved.
+    if (view_ == View::User) {
+        userDirty_ = true;  // The order is saved.
+    }
     Refresh(0);
 }
 
 void UserWordsWindow::Words_SelectionChanged(IInspectable const&, SelectionChangedEventArgs const&) { UpdateCommands(); }
 
 fire_and_forget UserWordsWindow::Words_DoubleTapped(IInspectable const&, DoubleTappedRoutedEventArgs const&) {
-    if (view_ == View::User) co_await EditSelected();
+    if (view_ == View::User) {
+        co_await EditSelected();
+    }
 }
 
 fire_and_forget UserWordsWindow::Words_KeyDown(IInspectable const&, KeyRoutedEventArgs const& args) {
@@ -199,9 +229,13 @@ void UserWordsWindow::Delete_Click(IInspectable const&, RoutedEventArgs const&) 
 
 IAsyncAction UserWordsWindow::AddWord() {
     auto strong = get_strong();
-    if (view_ != View::User || dialogOpen_) co_return;
+    if (view_ != View::User || dialogOpen_) {
+        co_return;
+    }
     nova::UserWord w;
-    if (!co_await EditWordAsync(&w, -1)) co_return;
+    if (!co_await EditWordAsync(&w, -1)) {
+        co_return;
+    }
     user_.push_back(std::move(w));
     userDirty_ = true;
     filter_.clear();
@@ -212,10 +246,14 @@ IAsyncAction UserWordsWindow::AddWord() {
 IAsyncAction UserWordsWindow::EditSelected() {
     auto strong = get_strong();
     std::vector<int> sel = SelectedWords();
-    if (view_ != View::User || sel.size() != 1 || dialogOpen_) co_return;
+    if (view_ != View::User || sel.size() != 1 || dialogOpen_) {
+        co_return;
+    }
     const int index = sel[0];
     nova::UserWord w = user_[index];
-    if (!co_await EditWordAsync(&w, index)) co_return;
+    if (!co_await EditWordAsync(&w, index)) {
+        co_return;
+    }
     user_[index] = std::move(w);
     userDirty_ = true;
     Refresh(index);
@@ -223,13 +261,17 @@ IAsyncAction UserWordsWindow::EditSelected() {
 
 void UserWordsWindow::DeleteSelected() {
     std::vector<int> sel = SelectedWords();
-    if (sel.empty()) return;
+    if (sel.empty()) {
+        return;
+    }
     auto& words = Current();
     std::vector<nova::UserWord> removed;
     std::sort(sel.rbegin(), sel.rend());
     for (int i : sel) {
         removed.push_back(words[i]);
-        if (view_ == View::Learned) removedLearned_.push_back(words[i].text);
+        if (view_ == View::Learned) {
+            removedLearned_.push_back(words[i].text);
+        }
         words.erase(words.begin() + i);
     }
     std::reverse(removed.begin(), removed.end());
@@ -241,16 +283,21 @@ void UserWordsWindow::DeleteSelected() {
 }
 
 void UserWordsWindow::Undo_Click(IInspectable const&, RoutedEventArgs const&) {
-    if (undo_.empty()) return;
+    if (undo_.empty()) {
+        return;
+    }
     auto [view, words] = std::move(undo_.back());
     undo_.pop_back();
-    if (view != view_) (view == View::User ? UserViewItem() : LearnedViewItem()).IsSelected(true);
+    if (view != view_) {
+        (view == View::User ? UserViewItem() : LearnedViewItem()).IsSelected(true);
+    }
     view_ = view;
     auto& target = Current();
     for (nova::UserWord& w : words) {
-        if (view == View::Learned)
+        if (view == View::Learned) {
             removedLearned_.erase(std::remove(removedLearned_.begin(), removedLearned_.end(), w.text),
                                   removedLearned_.end());
+        }
         target.push_back(std::move(w));
     }
     (view == View::User ? userDirty_ : learnedDirty_) = true;
@@ -259,9 +306,13 @@ void UserWordsWindow::Undo_Click(IInspectable const&, RoutedEventArgs const&) {
 }
 
 void UserWordsWindow::Move_Click(IInspectable const&, RoutedEventArgs const&) {
-    if (view_ != View::Learned) return;
+    if (view_ != View::Learned) {
+        return;
+    }
     std::vector<int> sel = SelectedWords();
-    if (sel.empty()) return;
+    if (sel.empty()) {
+        return;
+    }
     std::sort(sel.rbegin(), sel.rend());
     size_t moved = 0;
     for (int i : sel) {
@@ -305,7 +356,9 @@ void UserWordsWindow::Save_Click(IInspectable const&, RoutedEventArgs const&) { 
 
 void UserWordsWindow::Import_Click(IInspectable const&, RoutedEventArgs const&) {
     std::wstring path = PickFile(NovaUi::WindowHandle(*this), false);
-    if (path.empty()) return;
+    if (path.empty()) {
+        return;
+    }
     std::string data;
     if (!nova::ReadFileUtf8(path, data)) {
         ShowStatus(L"無法讀取檔案。", InfoBarSeverity::Error);
@@ -313,28 +366,36 @@ void UserWordsWindow::Import_Click(IInspectable const&, RoutedEventArgs const&) 
     }
     size_t added = 0;
     for (nova::UserWord& w : nova::ParseUserWords(data)) {
-        if (std::any_of(user_.begin(), user_.end(), [&](const nova::UserWord& u) { return u.text == w.text; }))
+        if (std::any_of(user_.begin(), user_.end(), [&](const nova::UserWord& u) { return u.text == w.text; })) {
             continue;
+        }
         user_.push_back(std::move(w));
         ++added;
     }
-    if (added) userDirty_ = true;
+    if (added) {
+        userDirty_ = true;
+    }
     Refresh(0);
     ShowStatus(hstring(L"已匯入 " + std::to_wstring(added) + L" 個詞彙。"), InfoBarSeverity::Success);
 }
 
 void UserWordsWindow::Export_Click(IInspectable const&, RoutedEventArgs const&) {
     std::wstring path = PickFile(NovaUi::WindowHandle(*this), true);
-    if (path.empty()) return;
-    if (nova::WriteFileUtf8(path, nova::SerializeUserWords(user_)))
+    if (path.empty()) {
+        return;
+    }
+    if (nova::WriteFileUtf8(path, nova::SerializeUserWords(user_))) {
         ShowStatus(L"已匯出。", InfoBarSeverity::Success);
-    else
+    } else {
         ShowStatus(L"無法寫入檔案。", InfoBarSeverity::Error);
+    }
 }
 
 void UserWordsWindow::Save_Accelerator(KeyboardAccelerator const&, KeyboardAcceleratorInvokedEventArgs const& args) {
     args.Handled(true);
-    if (userDirty_ || learnedDirty_) Save();
+    if (userDirty_ || learnedDirty_) {
+        Save();
+    }
 }
 
 void UserWordsWindow::Undo_Accelerator(KeyboardAccelerator const&, KeyboardAcceleratorInvokedEventArgs const& args) {
@@ -361,7 +422,9 @@ void UserWordsWindow::ShowStatus(hstring const& message, InfoBarSeverity severit
 
 fire_and_forget UserWordsWindow::ConfirmClose() {
     auto strong = get_strong();
-    if (dialogOpen_) co_return;
+    if (dialogOpen_) {
+        co_return;
+    }
     dialogOpen_ = true;
     ContentDialog dialog;
     dialog.XamlRoot(Content().XamlRoot());
@@ -373,8 +436,12 @@ fire_and_forget UserWordsWindow::ConfirmClose() {
     dialog.DefaultButton(ContentDialogButton::Primary);
     ContentDialogResult result = co_await dialog.ShowAsync();
     dialogOpen_ = false;
-    if (result == ContentDialogResult::None) co_return;
-    if (result == ContentDialogResult::Primary && !Save()) co_return;
+    if (result == ContentDialogResult::None) {
+        co_return;
+    }
+    if (result == ContentDialogResult::Primary && !Save()) {
+        co_return;
+    }
     closing_ = true;
     Close();
 }
@@ -393,8 +460,9 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
     TextBlock info;
     info.TextWrapping(TextWrapping::Wrap);
     info.Foreground(Application::Current().Resources().Lookup(box_value(L"TextFillColorSecondaryBrush")).as<Media::Brush>());
-    info.Text(L"詞彙以每個字的字根組成詞語碼輸入。超過 9 個字或含有沒有字根的字時，請指派捷徑鍵 (例如 sck)，"
-              L"以 ` P 加捷徑鍵輸入。");
+    info.Text(
+        L"詞彙以每個字的字根組成詞語碼輸入。超過 9 個字或含有沒有字根的字時，請指派捷徑鍵 (例如 sck)，"
+        L"以前導字元鍵 (預設為 `)、P 加捷徑鍵輸入。");
     TextBox wordBox;
     wordBox.Header(box_value(L"詞彙"));
     wordBox.Text(H(word->text));
@@ -411,8 +479,9 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
     error.Severity(InfoBarSeverity::Error);
     error.IsClosable(false);
     for (UIElement e : {UIElement(info), UIElement(wordBox), UIElement(rowsHeader), UIElement(rows),
-                        UIElement(shortcutBox), UIElement(error)})
+                        UIElement(shortcutBox), UIElement(error)}) {
         panel.Children().Append(e);
+    }
     ScrollViewer scroller;
     scroller.Content(panel);
 
@@ -433,7 +502,9 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
         // Keep a pick when the character at that position is unchanged.
         std::vector<std::u16string> oldChars = rowChars;
         std::vector<int> oldPicks;
-        for (auto const& box : rowBoxes) oldPicks.push_back(box.SelectedIndex());
+        for (auto const& box : rowBoxes) {
+            oldPicks.push_back(box.SelectedIndex());
+        }
         rows.Children().Clear();
         rowChars.clear();
         rowBoxes.clear();
@@ -459,10 +530,13 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
                 int select = 0;
                 for (size_t k = 0; k < codes->size(); ++k) {
                     box.Items().Append(box_value(H(nova::RadicalsOf((*codes)[k])) + L"  (" + Ascii((*codes)[k]) + L")"));
-                    if (keepInitial && i < initialChosen.size() && initialChosen[i] == (*codes)[k])
+                    if (keepInitial && i < initialChosen.size() && initialChosen[i] == (*codes)[k]) {
                         select = static_cast<int>(k);
+                    }
                 }
-                if (!keepInitial && i < oldChars.size() && oldChars[i] == ch && oldPicks[i] >= 0) select = oldPicks[i];
+                if (!keepInitial && i < oldChars.size() && oldChars[i] == ch && oldPicks[i] >= 0) {
+                    select = oldPicks[i];
+                }
                 box.SelectedIndex(select);
                 box.IsEnabled(codes->size() > 1);
             } else {
@@ -480,8 +554,11 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
     auto validate = [&, this]() {
         std::vector<char32_t> cps = CodePoints(CleanWord(wordBox.Text()));
         bool allCoded = !cps.empty() && cps.size() <= nova::kMaxCodedChars;
-        for (char32_t cp : cps)
-            if (!table_.Codes(cp, Cj3())) allCoded = false;
+        for (char32_t cp : cps) {
+            if (!table_.Codes(cp, Cj3())) {
+                allCoded = false;
+            }
+        }
         std::string sc = FromAscii(shortcutBox.Text());
         const bool scOk = sc.empty() || nova::IsCodeText(sc);
         dialog.IsPrimaryButtonEnabled(!cps.empty() && scOk && (allCoded || !sc.empty()));
@@ -508,8 +585,10 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
         std::u16string text = CleanWord(wordBox.Text());
         std::string sc = FromAscii(shortcutBox.Text());
         for (size_t i = 0; i < user_.size(); ++i) {
-            if (static_cast<int>(i) == ignoreIndex) continue;
-            const wchar_t* problem = user_[i].text == text                      ? L"此詞彙已經存在。"
+            if (static_cast<int>(i) == ignoreIndex) {
+                continue;
+            }
+            const wchar_t* problem = user_[i].text == text                    ? L"此詞彙已經存在。"
                                      : !sc.empty() && user_[i].shortcut == sc ? L"此捷徑鍵已被其他詞彙使用。"
                                                                               : nullptr;
             if (problem) {
@@ -524,7 +603,9 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
 
     const ContentDialogResult result = co_await dialog.ShowAsync();
     dialogOpen_ = false;
-    if (result != ContentDialogResult::Primary) co_return false;
+    if (result != ContentDialogResult::Primary) {
+        co_return false;
+    }
 
     word->text = CleanWord(wordBox.Text());
     word->shortcut = FromAscii(shortcutBox.Text());

@@ -16,7 +16,7 @@ using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
 
 #ifndef NOVA_VERSION
-#define NOVA_VERSION L"1.0.0"
+#define NOVA_VERSION L"1.0.1"
 #endif
 
 namespace winrt::NovaSettings::implementation {
@@ -29,8 +29,11 @@ constexpr std::array<uint32_t, 8> kFontSizes = {14, 16, 18, 20, 22, 24, 28, 32};
 template <size_t N>
 int IndexOf(const std::array<uint32_t, N>& values, uint32_t v) {
     int index = 0;
-    for (size_t i = 0; i < N; ++i)
-        if (values[i] <= v) index = static_cast<int>(i);
+    for (size_t i = 0; i < N; ++i) {
+        if (values[i] <= v) {
+            index = static_cast<int>(i);
+        }
+    }
     return index;
 }
 
@@ -57,13 +60,47 @@ void SettingsWindow::InitializeComponent() {
     TitleIcon().Source(AppIcon());
     AboutIcon().Source(AppIcon());
     VersionText().Text(hstring(L"版本 ") + NOVA_VERSION);
-    Load();
+    options_ = nova::LoadOptions();
+    ShowOptions();
     Bind();
 }
 
-void SettingsWindow::Load() {
-    options_ = nova::LoadOptions();
+std::vector<SettingsWindow::Toggle> SettingsWindow::Toggles() {
+    return {
+        {StartFullShape(), &nova::Options::startFullShape},
+        {ChinesePunctuation(), &nova::Options::chinesePunctuation},
+        {CtrlPunctuation(), &nova::Options::ctrlPunctuation},
+        {Beep(), &nova::Options::beep},
+        {OutputSimplified(), &nova::Options::outputSimplified},
+        {SentenceMode(), &nova::Options::sentenceMode},
+        {CodeCandidates(), &nova::Options::codeCandidates},
+        {Prediction(), &nova::Options::prediction},
+        {Association(), &nova::Options::association},
+        {ZWildcard(), &nova::Options::zWildcard},
+        {SpaceCommits(), &nova::Options::spaceCommits},
+        {PunctuationCommits(), &nova::Options::punctuationCommits},
+        {EscapeCommits(), &nova::Options::escapeCommits},
+        {ChangeHints(), &nova::Options::changeHints},
+        {AutoCommitUnique(), &nova::Options::autoCommitUnique},
+        {AutoCommitOnOverflow(), &nova::Options::autoCommitOnOverflow},
+        {PrefixHints(), &nova::Options::prefixHints},
+        {ShowLetters(), &nova::Options::showLetters},
+        {UseCodeColors(), &nova::Options::useCodeColors},
+        {Learning(), &nova::Options::learning},
+        {WordPairs(), &nova::Options::wordPairs},
+        {NeuralRerank(), &nova::Options::neuralRerank},
+    };
+}
+
+void SettingsWindow::ShowOptions() {
+    for (const auto& [toggle, field] : Toggles()) {
+        toggle.IsOn(options_.*field);
+    }
     StartMode().SelectedIndex(options_.startInChinese ? 0 : 1);
+    LeftShiftBox().SelectedIndex(static_cast<int>(options_.leftShift));
+    RightShiftBox().SelectedIndex(static_cast<int>(options_.rightShift));
+    SwitchKeyBox().SelectedIndex(static_cast<int>(options_.switchKey));
+    PrefixKeyBox().SelectedIndex(static_cast<int>(options_.prefixKey));
     CharsetBox().SelectedIndex(static_cast<int>(options_.charset));
     VersionBox().SelectedIndex(static_cast<int>(options_.version));
     CodeHintsBox().SelectedIndex(static_cast<int>(options_.codeHints));
@@ -79,30 +116,11 @@ void SettingsWindow::Load() {
 // Every control saves as soon as it changes, like Windows Settings; the text
 // service picks the change up the next time it is used.
 void SettingsWindow::Bind() {
-    const std::pair<ToggleSwitch, bool nova::Options::*> toggles[] = {
-        {ShiftToggles(), &nova::Options::shiftToggles},
-        {StartFullShape(), &nova::Options::startFullShape},
-        {ChinesePunctuation(), &nova::Options::chinesePunctuation},
-        {OutputSimplified(), &nova::Options::outputSimplified},
-        {SentenceMode(), &nova::Options::sentenceMode},
-        {CodeCandidates(), &nova::Options::codeCandidates},
-        {Prediction(), &nova::Options::prediction},
-        {Association(), &nova::Options::association},
-        {ZWildcard(), &nova::Options::zWildcard},
-        {SpaceCommits(), &nova::Options::spaceCommits},
-        {PunctuationCommits(), &nova::Options::punctuationCommits},
-        {AutoCommitUnique(), &nova::Options::autoCommitUnique},
-        {AutoCommitOnOverflow(), &nova::Options::autoCommitOnOverflow},
-        {PrefixHints(), &nova::Options::prefixHints},
-        {ShowLetters(), &nova::Options::showLetters},
-        {UseCodeColors(), &nova::Options::useCodeColors},
-        {Learning(), &nova::Options::learning},
-        {WordPairs(), &nova::Options::wordPairs},
-        {NeuralRerank(), &nova::Options::neuralRerank},
-    };
-    for (const auto& [toggle, field] : toggles) {
-        toggle.IsOn(options_.*field);
+    for (const auto& [toggle, field] : Toggles()) {
         toggle.Toggled([this, toggle, field](auto&&, auto&&) {
+            if (options_.*field == toggle.IsOn()) {
+                return;  // Set by ShowOptions.
+            }
             options_.*field = toggle.IsOn();
             UpdateDependents();
             Save();
@@ -111,12 +129,18 @@ void SettingsWindow::Bind() {
     auto onCombo = [this](ComboBox const& box, auto apply) {
         box.SelectionChanged([this, box, apply](auto&&, auto&&) {
             int i = box.SelectedIndex();
-            if (i < 0) return;
+            if (i < 0) {
+                return;
+            }
             apply(i);
             Save();
         });
     };
     onCombo(StartMode(), [this](int i) { options_.startInChinese = i == 0; });
+    onCombo(LeftShiftBox(), [this](int i) { options_.leftShift = static_cast<nova::ShiftAction>(i); });
+    onCombo(RightShiftBox(), [this](int i) { options_.rightShift = static_cast<nova::ShiftAction>(i); });
+    onCombo(SwitchKeyBox(), [this](int i) { options_.switchKey = static_cast<nova::SwitchKey>(i); });
+    onCombo(PrefixKeyBox(), [this](int i) { options_.prefixKey = static_cast<nova::PrefixKey>(i); });
     onCombo(CharsetBox(), [this](int i) { options_.charset = static_cast<nova::Charset>(i); });
     onCombo(VersionBox(), [this](int i) { options_.version = static_cast<nova::CangjieVersion>(i); });
     onCombo(CodeHintsBox(), [this](int i) { options_.codeHints = static_cast<nova::CodeHints>(i); });
@@ -135,14 +159,16 @@ void SettingsWindow::Bind() {
 }
 
 void SettingsWindow::BindColor(Flyout const& flyout, ColorPicker const& picker, Border const& swatch,
-                               Button const& reset, uint32_t nova::Options::*field) {
+                               Button const& reset, uint32_t nova::Options::* field) {
     flyout.Opening([this, picker, field](auto&&, auto&&) { picker.Color(ToColor(options_.*field)); });
     picker.ColorChanged([swatch](auto&&, ColorChangedEventArgs const& e) {
         swatch.Background(Media::SolidColorBrush(e.NewColor()));
     });
     flyout.Closed([this, picker, field](auto&&, auto&&) {
         const uint32_t color = ToColorRef(picker.Color());
-        if (color == options_.*field) return;
+        if (color == options_.*field) {
+            return;
+        }
         options_.*field = color;
         Save();
     });
@@ -157,15 +183,16 @@ void SettingsWindow::ShowColors() {
     ErrorColorSwatch().Background(Media::SolidColorBrush(ToColor(options_.errorColor)));
 }
 
-void SettingsWindow::Save() {
+bool SettingsWindow::Save() {
     if (!nova::SaveOptions(options_)) {
         ShowStatus(L"無法儲存設定。", InfoBarSeverity::Error);
-        return;
+        return false;
     }
     if (!granted_) {
         nova::GrantAppContainerRead();
         granted_ = true;
     }
+    return true;
 }
 
 // Options of an option are only available while it is on.
@@ -173,6 +200,9 @@ void SettingsWindow::UpdateDependents() {
     CodeCandidates().IsEnabled(options_.sentenceMode);
     SpaceCommits().IsEnabled(options_.sentenceMode);
     PunctuationCommits().IsEnabled(options_.sentenceMode);
+    EscapeCommits().IsEnabled(options_.sentenceMode);
+    ChangeHints().IsEnabled(options_.sentenceMode);
+    SwitchKeyBox().IsEnabled(options_.sentenceMode);
     OrderBox().IsEnabled(options_.learning);
     NeuralRerank().IsEnabled(options_.sentenceMode);
     WordPairs().IsEnabled(options_.sentenceMode);
@@ -184,17 +214,28 @@ void SettingsWindow::ShowStatus(hstring const& message, InfoBarSeverity severity
     Status().Message(message);
     Status().Severity(severity);
     Status().IsOpen(true);
+    // It is at the end of the page, which may be out of view.
+    Status().UpdateLayout();
+    Status().StartBringIntoView();
 }
 
 void SettingsWindow::Nav_SelectionChanged(NavigationView const&, NavigationViewSelectionChangedEventArgs const& args) {
     auto item = args.SelectedItem().try_as<NavigationViewItem>();
-    if (!item) return;
+    if (!item) {
+        return;
+    }
     const hstring tag = unbox_value<hstring>(item.Tag());
     const std::pair<const wchar_t*, StackPanel> pages[] = {
-        {L"General", GeneralPage()}, {L"Input", InputPage()}, {L"Candidates", CandidatesPage()},
-        {L"Theme", ThemePage()}, {L"Dictionary", DictionaryPage()}, {L"About", AboutPage()},
+        {L"General", GeneralPage()},
+        {L"Input", InputPage()},
+        {L"Candidates", CandidatesPage()},
+        {L"Theme", ThemePage()},
+        {L"Dictionary", DictionaryPage()},
+        {L"About", AboutPage()},
     };
-    for (const auto& [name, page] : pages) page.Visibility(tag == name ? Visibility::Visible : Visibility::Collapsed);
+    for (const auto& [name, page] : pages) {
+        page.Visibility(tag == name ? Visibility::Visible : Visibility::Collapsed);
+    }
     PageTitle().Text(unbox_value<hstring>(item.Content()));
     Status().IsOpen(false);
     Scroller().ChangeView(nullptr, 0.0, nullptr, true);
@@ -209,11 +250,34 @@ fire_and_forget SettingsWindow::ClearHistory_Click(IInspectable const&, RoutedEv
     dialog.PrimaryButtonText(L"清除");
     dialog.CloseButtonText(L"取消");
     dialog.DefaultButton(ContentDialogButton::Close);
-    if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) co_return;
+    if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) {
+        co_return;
+    }
     std::wstring dir = nova::UserDataDirectory(false);
-    if (!dir.empty()) DeleteFileW((dir + L"history.txt").c_str());
+    if (!dir.empty()) {
+        DeleteFileW((dir + L"history.txt").c_str());
+    }
     nova::BumpHistoryEpoch();
     ShowStatus(L"學習紀錄已清除。", InfoBarSeverity::Success);
+}
+
+fire_and_forget SettingsWindow::ResetOptions_Click(IInspectable const&, RoutedEventArgs const&) {
+    auto strong = get_strong();
+    ContentDialog dialog;
+    dialog.XamlRoot(Content().XamlRoot());
+    dialog.Title(box_value(L"還原預設值"));
+    dialog.Content(box_value(L"確定要將所有設定還原為預設值嗎？使用者造詞和學習紀錄會保留。"));
+    dialog.PrimaryButtonText(L"還原");
+    dialog.CloseButtonText(L"取消");
+    dialog.DefaultButton(ContentDialogButton::Close);
+    if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) {
+        co_return;
+    }
+    options_ = nova::Options();
+    ShowOptions();
+    if (Save()) {
+        ShowStatus(L"所有設定已還原為預設值。", InfoBarSeverity::Success);
+    }
 }
 
 void SettingsWindow::OpenUserWords_Click(IInspectable const&, RoutedEventArgs const&) { App::ShowUserWords(); }
@@ -222,8 +286,9 @@ void SettingsWindow::OpenDoc_Click(IInspectable const& sender, RoutedEventArgs c
     std::wstring name(unbox_value<hstring>(sender.as<Button>().Tag()));
     std::wstring path = NovaUi::InstallDir() + name;
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES && name.size() > 4 &&
-        name.compare(name.size() - 4, 4, L".txt") == 0)
+        name.compare(name.size() - 4, 4, L".txt") == 0) {
         path.resize(path.size() - 4);  // "LICENSE" in a build folder.
+    }
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
         ShowStatus(hstring(L"找不到 ") + hstring(name) + L"。", InfoBarSeverity::Warning);
         return;

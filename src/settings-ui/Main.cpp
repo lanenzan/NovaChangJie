@@ -17,8 +17,9 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
         const std::vector<std::wstring> args(argv, argv + argc);
         LocalFree(argv);
-        if (args.size() >= 2 && (args[1] == L"/add-keyboard" || args[1] == L"/remove-keyboard"))
+        if (args.size() >= 2 && (args[1] == L"/add-keyboard" || args[1] == L"/remove-keyboard")) {
             return NovaUi::ManageKeyboard(args[1] == L"/add-keyboard", {args.begin() + 2, args.end()});
+        }
     }
     return wXamlGeneratedMain();
 }

@@ -65,7 +65,13 @@ private:
     bool again_ = false;  // ...and the ink changed since it started.
     std::vector<hstring> candidates_;
 
-    enum Mode { Handwriting, Strokes, Radical, Symbol, ModeCount };
+    enum Mode {
+        Handwriting,
+        Strokes,
+        Radical,
+        Symbol,
+        ModeCount
+    };
     Mode mode_ = Handwriting;
     std::array<int, ModeCount> filter_{0, 0, 0, 0};  // Selected FilterBox item per mode.
     bool filling_ = false;                           // Ignore selection events while lists are filled.

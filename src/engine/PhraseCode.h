@@ -23,8 +23,11 @@ inline bool UsableForPhrase(std::string_view code) {
 
 // Returns an empty string when the word cannot be encoded.
 inline std::string DerivePhraseCode(const std::vector<std::string_view>& chars) {
-    for (std::string_view c : chars)
-        if (!UsableForPhrase(c)) return {};
+    for (std::string_view c : chars) {
+        if (!UsableForPhrase(c)) {
+            return {};
+        }
+    }
     std::string out;
     const size_t n = chars.size();
     if (n == 2) {
@@ -38,7 +41,9 @@ inline std::string DerivePhraseCode(const std::vector<std::string_view>& chars) 
         out += chars[2].front();
         out += chars[2].back();
     } else if (n >= 4) {
-        for (size_t i = 0; i < 4; ++i) out += chars[i].front();
+        for (size_t i = 0; i < 4; ++i) {
+            out += chars[i].front();
+        }
         out += chars[n - 1].back();
     }
     return out;

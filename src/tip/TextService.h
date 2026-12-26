@@ -114,15 +114,22 @@ private:
     bool ShouldHandle(WPARAM vk) const;
     KeyInput TranslateKey(WPARAM vk, LPARAM lParam) const;
     HRESULT HandleKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lParam, bool test, BOOL* pfEaten);
-    HRESULT HandleShiftUp(ITfContext* pic, WPARAM wParam, BOOL* pfEaten);
+    HRESULT HandleKeyUp(WPARAM wParam, BOOL* pfEaten);
+    // A Shift or Ctrl key (VK_LSHIFT ... VK_RCONTROL) was pressed and released alone.
+    void TapModifier(UINT vk);
     // What the application's input scope says about the focused field.
-    enum class FieldKind { Normal, Private, Password };
+    enum class FieldKind {
+        Normal,
+        Private,
+        Password
+    };
     FieldKind ReadFieldKind(ITfContext* pic);
 
     // Applies engine output to the document: commit, then composition text,
     // then repositions the candidate window.
     void ApplyOutput(ITfContext* pic, const EngineOutput& out);
     ComPtr<ITfContext> FocusContext() const;
+    void RememberWindow(ITfDocumentMgr* doc);
 
     // Edit-session helpers; `ec` must be a read/write cookie.
     bool StartComposition(TfEditCookie ec, ITfContext* pic);
@@ -135,7 +142,13 @@ private:
         size_t highlightLength = 0;
         // What the highlighted part is: the radicals being typed, the
         // 傳統模式 block, or a code with no character.
-        enum class Kind { Code, Target, Error } kind = Kind::Target;
+        enum class Kind {
+            Code,
+            Target,
+            Error
+        } kind = Kind::Target;
+        // Characters the last conversion changed (輸入文字變動提示): offset, length.
+        std::vector<std::pair<size_t, size_t>> changed;
     };
     InlineText MakeInlineText() const;
     void SetCompositionText(TfEditCookie ec, ITfContext* pic, const InlineText& in);
@@ -177,6 +190,7 @@ private:
     bool keySinkAdvised_ = false;
     bool functionProviderAdvised_ = false;
     bool updatingCompartments_ = false;
+    HWND lastWindow_ = nullptr;  // The top-level window that last had a text field with the focus.
     bool modeSettled_ = false;  // A text field has had the focus: see OnChange().
 
     ComPtr<ITfComposition> composition_;
@@ -199,8 +213,9 @@ private:
     // A code with no character, shown in red until the next key (inline, or
     // in the 傳統模式 reading box).
     std::u16string failedReading_;
-    bool shiftPending_ = false;
-    ULONGLONG shiftDownTick_ = 0;
+    // The Shift or Ctrl key that is down with no other key pressed since, or 0.
+    UINT tapKey_ = 0;
+    ULONGLONG tapDownTick_ = 0;
 };
 
 }  // namespace nova

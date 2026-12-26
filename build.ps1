@@ -6,12 +6,15 @@
   .\tools\fetch-data.ps1
   .\build.ps1                      # x64 + x86 (32-bit apps need the x86 DLL)
   .\build.ps1 -Arch arm64,x64,x86  # Windows on ARM: native + emulated apps
+  .\build.ps1 -Format              # only fix the C++ code style, do not build
   .\build.ps1 -Msi                 # also build dist\NovaChangJie-<ver>-x64.msi
 
 .NOTES
   Needs Visual Studio 2022 or later (any edition) with "Desktop development with C++" and
   a Windows 11 SDK. -Msi also needs the .NET SDK (WiX Toolset 5 is restored
   from NuGet). Building does not install or register anything.
+  The build stops if the C++ code does not match .clang-format (braces and new
+  lines in all control flow); -Format fixes the code instead of building.
 #>
 [CmdletBinding()]
 param(
@@ -21,7 +24,8 @@ param(
     [string[]]$Arch = @('x64', 'x86'),
     [string]$Dist,
     [switch]$Msi,
-    [string]$Version = '1.0.0'
+    [switch]$Format,
+    [string]$Version = '1.0.1'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -43,6 +47,32 @@ function Find-CMake {
     throw 'CMake not found. Install Visual Studio with C++ CMake tools, or CMake 3.21+.'
 }
 
+# clang-format comes with Visual Studio's C++ tools.
+function Find-ClangFormat {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (Test-Path $vswhere) {
+        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($vs) {
+            $candidate = Join-Path $vs 'VC\Tools\Llvm\x64\bin\clang-format.exe'
+            if (Test-Path $candidate) { return $candidate }
+        }
+    }
+    $cmd = Get-Command clang-format -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    throw 'clang-format not found. Install Visual Studio with "Desktop development with C++".'
+}
+
+# Checks (or with -Fix, corrects) all C++ files against .clang-format.
+function Test-CodeStyle([switch]$Fix) {
+    $clangFormat = Find-ClangFormat
+    $files = @(Get-ChildItem (Join-Path $root 'src'), (Join-Path $root 'tests') -Recurse -File |
+        Where-Object { '.cpp', '.h' -contains $_.Extension } | ForEach-Object { $_.FullName })
+    $mode = @(if ($Fix) { '-i' } else { '--dry-run', '--Werror' })
+    & $clangFormat @mode --style=file $files
+    if ($LASTEXITCODE) { throw 'C++ code style check failed. Run .\build.ps1 -Format to fix it.' }
+    Write-Host "C++ code style: $($files.Count) files OK"
+}
+
 # CMake remembers which Visual Studio a build directory was configured with and
 # fails if that one is gone (e.g. Community replaced by Enterprise). Forget the
 # old configuration then, so CMake picks the installed edition. An empty
@@ -59,6 +89,10 @@ function Reset-StaleCMakeCache([string]$BuildDir) {
     $files = Join-Path $BuildDir 'CMakeFiles'
     if (Test-Path -LiteralPath $files) { Remove-Item -LiteralPath $files -Recurse -Force }
 }
+
+# Before anything is deleted or built.
+Test-CodeStyle -Fix:$Format
+if ($Format) { return }
 
 $cmake = Find-CMake
 $platform = @{ x64 = 'x64'; x86 = 'Win32'; arm64 = 'ARM64' }

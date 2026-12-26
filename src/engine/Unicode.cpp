@@ -90,18 +90,24 @@ std::vector<char32_t> CodePoints(std::u16string_view s) {
 }
 
 char32_t FirstCodePoint(std::u16string_view s) {
-    if (s.empty()) return 0;
-    if (s.size() >= 2 && s[0] >= 0xD800 && s[0] <= 0xDBFF && s[1] >= 0xDC00 && s[1] <= 0xDFFF)
+    if (s.empty()) {
+        return 0;
+    }
+    if (s.size() >= 2 && s[0] >= 0xD800 && s[0] <= 0xDBFF && s[1] >= 0xDC00 && s[1] <= 0xDFFF) {
         return 0x10000 + ((static_cast<char32_t>(s[0]) - 0xD800) << 10) + (s[1] - 0xDC00);
+    }
     return s[0];
 }
 
 char32_t LastCodePoint(std::u16string_view s) {
-    if (s.empty()) return 0;
+    if (s.empty()) {
+        return 0;
+    }
     size_t n = s.size();
     if (n >= 2 && s[n - 1] >= 0xDC00 && s[n - 1] <= 0xDFFF && s[n - 2] >= 0xD800 &&
-        s[n - 2] <= 0xDBFF)
+        s[n - 2] <= 0xDBFF) {
         return 0x10000 + ((static_cast<char32_t>(s[n - 2]) - 0xD800) << 10) + (s[n - 1] - 0xDC00);
+    }
     return s[n - 1];
 }
 

@@ -32,23 +32,36 @@ bool IsAsciiPunct(char32_t c) {
 
 // Ctrl+punctuation types the Chinese form whatever the punctuation mode is.
 const char16_t* CtrlPunctuation(const KeyInput& key) {
-    if (key.key != Key::Char || !key.ctrl || key.alt || key.shift) return nullptr;
+    if (key.key != Key::Char || !key.ctrl || key.alt || key.shift) {
+        return nullptr;
+    }
     switch (key.ch) {
-    case ',': return u"，";
-    case '.': return u"。";
-    case ';': return u"；";
-    case '\'': return u"、";
-    case '[': return u"【";
-    case ']': return u"】";
-    default: return nullptr;
+    case ',':
+        return u"，";
+    case '.':
+        return u"。";
+    case ';':
+        return u"；";
+    case '\'':
+        return u"、";
+    case '[':
+        return u"【";
+    case ']':
+        return u"】";
+    default:
+        return nullptr;
     }
 }
 
 }  // namespace
 
 char16_t Engine::RadicalFor(char letter) {
-    if (letter >= 'a' && letter <= 'z') return kRadicals[letter - 'a'];
-    if (letter == '*') return u'＊';
+    if (letter >= 'a' && letter <= 'z') {
+        return kRadicals[letter - 'a'];
+    }
+    if (letter == '*') {
+        return u'＊';
+    }
     return static_cast<char16_t>(letter);
 }
 
@@ -56,12 +69,13 @@ std::u16string Engine::ToFullWidth(std::u16string_view s) {
     std::u16string out;
     out.reserve(s.size());
     for (char16_t c : s) {
-        if (c == u' ')
+        if (c == u' ') {
             out += u'　';
-        else if (c >= 0x21 && c <= 0x7E)
+        } else if (c >= 0x21 && c <= 0x7E) {
             out += static_cast<char16_t>(c + 0xFEE0);
-        else
+        } else {
             out += c;
+        }
     }
     return out;
 }
@@ -69,9 +83,15 @@ std::u16string Engine::ToFullWidth(std::u16string_view s) {
 void Engine::SetOptions(const Options& options) {
     options_ = options;
     options_.pageSize = std::clamp<uint32_t>(options_.pageSize, 3, 9);
-    if (!buffer_.empty()) Recompute();
-    if (!slots_.empty()) Convert();
-    if (association_ && !options_.association) Reset();
+    if (!buffer_.empty()) {
+        Recompute();
+    }
+    if (!slots_.empty()) {
+        Convert();
+    }
+    if (association_ && !options_.association) {
+        Reset();
+    }
 }
 
 std::u16string Engine::Output(std::u16string_view s) const {
@@ -79,7 +99,9 @@ std::u16string Engine::Output(std::u16string_view s) const {
 }
 
 size_t Engine::PageCount() const {
-    if (candidates_.empty()) return 0;
+    if (candidates_.empty()) {
+        return 0;
+    }
     return (candidates_.size() + options_.pageSize - 1) / options_.pageSize;
 }
 
@@ -104,7 +126,9 @@ bool Engine::WouldConsume(const KeyInput& key) const {
 
 EngineOutput Engine::SetChinese(bool on) {
     EngineOutput out;
-    if (on == chinese_) return out;
+    if (on == chinese_) {
+        return out;
+    }
     out.modeChanged = true;
     out.consumed = true;
     if (options_.sentenceMode) {
@@ -128,7 +152,9 @@ EngineOutput Engine::SetChinese(bool on) {
 EngineOutput Engine::Process(const KeyInput& key, int64_t now) {
     if (!chinese_) {
         // English typed after an unsent sentence joins it.
-        if (options_.sentenceMode && !slots_.empty()) return ProcessSentence(key, now);
+        if (options_.sentenceMode && !slots_.empty()) {
+            return ProcessSentence(key, now);
+        }
         EngineOutput out;
         if (fullShape_ && !key.ctrl && !key.alt) {
             if (key.key == Key::Space) {
@@ -141,28 +167,40 @@ EngineOutput Engine::Process(const KeyInput& key, int64_t now) {
         }
         return out;
     }
-    if (const char16_t* punct = CtrlPunctuation(key)) {
+    if (const char16_t* punct = options_.ctrlPunctuation ? CtrlPunctuation(key) : nullptr) {
         EngineOutput out;
         out.consumed = true;
         if (options_.sentenceMode) {
             DropCode();
         } else {
-            if (!buffer_.empty() && !candidates_.empty()) CommitCandidate(selection_, now, out);
+            if (!buffer_.empty() && !candidates_.empty()) {
+                CommitCandidate(selection_, now, out);
+            }
             Reset();
         }
         TypeLiteral(punct, now, out);
         return out;
     }
-    if (InPrefix()) return ProcessPrefix(key, now);
-    if (options_.sentenceMode && IsComposing()) return ProcessSentence(key, now);
-    if (IsComposing()) return ProcessComposing(key, now);
-    if (association_) return ProcessAssociation(key, now);
+    if (InPrefix()) {
+        return ProcessPrefix(key, now);
+    }
+    if (options_.sentenceMode && IsComposing()) {
+        return ProcessSentence(key, now);
+    }
+    if (IsComposing()) {
+        return ProcessComposing(key, now);
+    }
+    if (association_) {
+        return ProcessAssociation(key, now);
+    }
     return ProcessIdle(key, now);
 }
 
 EngineOutput Engine::ProcessIdle(const KeyInput& key, int64_t now) {
     EngineOutput out;
-    if (key.ctrl || key.alt) return out;
+    if (key.ctrl || key.alt) {
+        return out;
+    }
     if (key.key == Key::Space) {
         if (fullShape_) {
             out.consumed = true;
@@ -170,14 +208,16 @@ EngineOutput Engine::ProcessIdle(const KeyInput& key, int64_t now) {
         }
         return out;
     }
-    if (key.key != Key::Char) return out;
+    if (key.key != Key::Char) {
+        return out;
+    }
 
     if (key.letter && !key.shift && !key.capsLock) {
         out.consumed = true;
         AppendKey(key.letter, now, out);
         return out;
     }
-    if (key.ch == kPrefixKey) {
+    if (key.ch == PrefixChar()) {
         out.consumed = true;
         EnterPrefix(Prefix::Menu);
         return out;
@@ -204,10 +244,11 @@ EngineOutput Engine::ProcessAssociation(const KeyInput& key, int64_t now) {
     if ((key.key == Key::PageUp || key.key == Key::PageDown) && !key.shift && !key.ctrl && !key.alt &&
         PageCount() > 1) {
         const size_t page = CurrentPage();
-        if (key.key == Key::PageDown)
+        if (key.key == Key::PageDown) {
             SetPage(page + 1);  // Stays on the last page.
-        else if (page > 0)
+        } else if (page > 0) {
             SetPage(page - 1);
+        }
         EngineOutput out;
         out.consumed = true;
         return out;
@@ -233,7 +274,9 @@ EngineOutput Engine::ProcessAssociation(const KeyInput& key, int64_t now) {
 
 EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
     EngineOutput out;
-    if (key.ctrl || key.alt) return out;  // Let shortcuts through untouched.
+    if (key.ctrl || key.alt) {
+        return out;  // Let shortcuts through untouched.
+    }
     out.consumed = true;
     const bool vertical = options_.layout == CandidateLayout::Vertical;
     const long page = static_cast<long>(options_.pageSize);
@@ -256,10 +299,11 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
         return out;
     case Key::Backspace:
         buffer_.pop_back();
-        if (buffer_.empty())
+        if (buffer_.empty()) {
             ClearComposition();
-        else
+        } else {
             Recompute();
+        }
         return out;
     case Key::Up:
         MoveSelection(vertical ? -1 : -page);
@@ -268,10 +312,14 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
         MoveSelection(vertical ? 1 : page);
         return out;
     case Key::Left:
-        if (!vertical) MoveSelection(-1);
+        if (!vertical) {
+            MoveSelection(-1);
+        }
         return out;
     case Key::Right:
-        if (!vertical) MoveSelection(1);
+        if (!vertical) {
+            MoveSelection(1);
+        }
         return out;
     case Key::PageUp:
         MoveSelection(-page);
@@ -284,7 +332,9 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
         selection_ = 0;
         return out;
     case Key::End:
-        if (!candidates_.empty()) selection_ = candidates_.size() - 1;
+        if (!candidates_.empty()) {
+            selection_ = candidates_.size() - 1;
+        }
         return out;
     case Key::Char:
         break;
@@ -303,7 +353,9 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
     if (key.digit >= 0 && !key.shift) {
         size_t slot = key.digit == 0 ? 9 : static_cast<size_t>(key.digit - 1);
         size_t index = PageStart() + slot;
-        if (slot < options_.pageSize && index < candidates_.size()) CommitCandidate(index, now, out);
+        if (slot < options_.pageSize && index < candidates_.size()) {
+            CommitCandidate(index, now, out);
+        }
         return out;
     }
     if (!candidates_.empty() && (key.ch == '-' || key.ch == '=')) {
@@ -311,7 +363,9 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
         return out;
     }
 
-    if (key.ch == 0) return out;  // Dead key or unmapped key: ignore.
+    if (key.ch == 0) {
+        return out;  // Dead key or unmapped key: ignore.
+    }
 
     // Any other printable key: commit the current choice, then type the key.
     std::u16string first;
@@ -335,10 +389,13 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
 void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
     size_t letters = static_cast<size_t>(std::count_if(buffer_.begin(), buffer_.end(), IsCodeLetter));
     // Z only starts symbol codes, so after another key it can be a wildcard.
-    if (c == 'z' && options_.zWildcard && !buffer_.empty() && buffer_.front() != 'z' && letters < MaxCodeLetters())
+    if (c == 'z' && options_.zWildcard && !buffer_.empty() && buffer_.front() != 'z' && letters < MaxCodeLetters()) {
         c = '*';
+    }
     if (c == '*') {
-        if (buffer_.size() >= kMaxBuffer) return;
+        if (buffer_.size() >= kMaxBuffer) {
+            return;
+        }
         buffer_ += c;
         Recompute();
         CompleteQuickCode(now, out);
@@ -346,7 +403,9 @@ void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
     }
     if (letters >= MaxCodeLetters() || buffer_.size() >= kMaxBuffer) {
         // 速成 always places the character when a third key starts the next one.
-        if (!(options_.autoCommitOnOverflow || options_.quick) || candidates_.empty()) return;
+        if (!(options_.autoCommitOnOverflow || options_.quick) || candidates_.empty()) {
+            return;
+        }
         if (options_.sentenceMode) {
             InsertCandidate(selection_, selection_ != 0);
             AfterInsert(now, out);
@@ -359,7 +418,9 @@ void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
     buffer_ += c;
     Recompute();
     CompleteQuickCode(now, out);
-    if (buffer_.empty()) return;
+    if (buffer_.empty()) {
+        return;
+    }
     if (options_.autoCommitUnique && AutoCommitAllowed()) {
         if (options_.sentenceMode) {
             InsertCandidate(0, false);
@@ -374,7 +435,9 @@ void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
 
 void Engine::CompleteQuickCode(int64_t now, EngineOutput& out) {
     // With the list shown while typing, the user picks from it instead.
-    if (!options_.quick || !options_.sentenceMode || options_.codeCandidates || buffer_.size() < kMaxQuickLetters) return;
+    if (!options_.quick || !options_.sentenceMode || options_.codeCandidates || buffer_.size() < kMaxQuickLetters) {
+        return;
+    }
     if (candidates_.empty()) {
         FailCode(out);
     } else {
@@ -401,10 +464,14 @@ void Engine::DropCode() {
 }
 
 bool Engine::AutoCommitAllowed() const {
-    if (!dict_ || exactCount_ != 1 || buffer_.find('*') != std::string::npos) return false;
+    if (!dict_ || exactCount_ != 1 || buffer_.find('*') != std::string::npos) {
+        return false;
+    }
     for (IndexId idx : CharIndices()) {
         auto longer = dict_->Longer(idx, buffer_);
-        if (longer.first != longer.second) return false;
+        if (longer.first != longer.second) {
+            return false;
+        }
     }
     return true;
 }
@@ -412,14 +479,19 @@ bool Engine::AutoCommitAllowed() const {
 std::vector<IndexId> Engine::CharIndices() const {
     const bool q = options_.quick;
     switch (options_.version) {
-    case CangjieVersion::V3: return {q ? kIndexQuick3 : kIndexCj3};
-    case CangjieVersion::Mixed: return {q ? kIndexQuick5 : kIndexCj5, q ? kIndexQuick3 : kIndexCj3};
-    default: return {q ? kIndexQuick5 : kIndexCj5};
+    case CangjieVersion::V3:
+        return {q ? kIndexQuick3 : kIndexCj3};
+    case CangjieVersion::Mixed:
+        return {q ? kIndexQuick5 : kIndexCj5, q ? kIndexQuick3 : kIndexCj3};
+    default:
+        return {q ? kIndexQuick5 : kIndexCj5};
     }
 }
 
 bool Engine::AllowedByCharset(const DictEntry& e) const {
-    if (!(e.flags & kEntryHan)) return true;  // Symbols are never filtered.
+    if (!(e.flags & kEntryHan)) {
+        return true;  // Symbols are never filtered.
+    }
     switch (options_.charset) {
     case Charset::All:
         return true;
@@ -447,7 +519,9 @@ void Engine::Recompute() {
     selection_ = 0;
     association_ = false;
     // A dry run only needs to know whether a key is consumed.
-    if (dryRun_ || buffer_.empty() || !dict_ || !dict_->IsLoaded()) return;
+    if (dryRun_ || buffer_.empty() || !dict_ || !dict_->IsLoaded()) {
+        return;
+    }
 
     const std::vector<IndexId> charIndices = CharIndices();
     const bool wildcard = buffer_.find('*') != std::string::npos;
@@ -455,19 +529,26 @@ void Engine::Recompute() {
     std::unordered_set<std::u16string> seen;
 
     auto add = [&](const DictEntry& e, int group, std::string_view code) {
-        if (!AllowedByCharset(e)) return;
+        if (!AllowedByCharset(e)) {
+            return;
+        }
         Candidate::Kind kind = (e.flags & kEntryPhrase) ? Candidate::Kind::Phrase : Candidate::Kind::Char;
         Scored s;
         s.cand = MakeCandidate(e, kind, code);
-        if (!seen.insert(s.cand.text).second) return;
+        if (!seen.insert(s.cand.text).second) {
+            return;
+        }
         s.group = group;
         s.weight = e.weight;
         s.order = e.order;
         s.cand.predicted = group == 3;
-        if (s.cand.predicted && options_.codeHints != CodeHints::None)
+        if (s.cand.predicted && options_.codeHints != CodeHints::None) {
             s.cand.hint = std::string(options_.codeHints == CodeHints::Full ? code : code.substr(buffer_.size()));
+        }
         // A wildcard match shows its full code, e.g. 合 [人一口] (倉頡 only).
-        if (wildcard && !options_.quick && options_.codeHints != CodeHints::None) s.cand.hint = "[" + std::string(code) + "]";
+        if (wildcard && !options_.quick && options_.codeHints != CodeHints::None) {
+            s.cand.hint = "[" + std::string(code) + "]";
+        }
         list.push_back(std::move(s));
     };
 
@@ -476,10 +557,14 @@ void Engine::Recompute() {
             auto [b, e] = dict_->All(idx);
             for (auto it = b; it != e && list.size() < kMaxWildcardResults * 4; ++it) {
                 std::string_view code = CodeView(it->code);
-                if (WildcardMatch(buffer_, code)) add(dict_->Entry(it->entry), 1, code);
+                if (WildcardMatch(buffer_, code)) {
+                    add(dict_->Entry(it->entry), 1, code);
+                }
             }
         };
-        for (IndexId idx : charIndices) scan(idx);
+        for (IndexId idx : charIndices) {
+            scan(idx);
+        }
     } else {
         if (user_) {
             for (IndexId idx : charIndices) {
@@ -489,30 +574,49 @@ void Engine::Recompute() {
                     s.cand.code = buffer_;
                     s.cand.kind = Candidate::Kind::UserPhrase;
                     s.group = 0;
-                    if (seen.insert(s.cand.text).second) list.push_back(std::move(s));
+                    if (seen.insert(s.cand.text).second) {
+                        list.push_back(std::move(s));
+                    }
                 }
             }
         }
         for (IndexId idx : charIndices) {
             auto [b, e] = dict_->Exact(idx, buffer_);
-            for (auto it = b; it != e; ++it) add(dict_->Entry(it->entry), 1, buffer_);
+            for (auto it = b; it != e; ++it) {
+                add(dict_->Entry(it->entry), 1, buffer_);
+            }
         }
     }
 
     const bool byFrequency = options_.order == CandidateOrder::Frequency;
-    if (options_.learning && user_)
-        for (Scored& s : list) s.used = user_->Lookup(s.cand.source, &s.usage);
+    if (options_.learning && user_) {
+        for (Scored& s : list) {
+            s.used = user_->Lookup(s.cand.source, &s.usage);
+        }
+    }
 
     auto less = [&](const Scored& a, const Scored& b) {
-        if (a.used != b.used) return a.used;  // Recently used choices first.
-        if (a.used && a.usage.lastUsed != b.usage.lastUsed) return a.usage.lastUsed > b.usage.lastUsed;
-        if (a.group != b.group) return a.group < b.group;
-        if (byFrequency && a.weight != b.weight) return a.weight > b.weight;
-        if (a.order != b.order) return a.order > b.order;
+        if (a.used != b.used) {
+            return a.used;  // Recently used choices first.
+        }
+        if (a.used && a.usage.lastUsed != b.usage.lastUsed) {
+            return a.usage.lastUsed > b.usage.lastUsed;
+        }
+        if (a.group != b.group) {
+            return a.group < b.group;
+        }
+        if (byFrequency && a.weight != b.weight) {
+            return a.weight > b.weight;
+        }
+        if (a.order != b.order) {
+            return a.order > b.order;
+        }
         return a.weight > b.weight;
     };
     std::stable_sort(list.begin(), list.end(), less);
-    if (wildcard && list.size() > kMaxWildcardResults) list.resize(kMaxWildcardResults);
+    if (wildcard && list.size() > kMaxWildcardResults) {
+        list.resize(kMaxWildcardResults);
+    }
     exactCount_ = list.size();
 
     // Prediction: characters whose code continues the typed keys. Rank the
@@ -524,90 +628,130 @@ void Engine::Recompute() {
             auto [b, e] = dict_->Longer(idx, buffer_);
             for (auto it = b; it != e; ++it) {
                 const DictEntry& entry = dict_->Entry(it->entry);
-                if ((entry.flags & kEntryHan) && AllowedByCharset(entry) && entries.insert(it->entry).second)
+                if ((entry.flags & kEntryHan) && AllowedByCharset(entry) && entries.insert(it->entry).second) {
                     more.push_back(&*it);
+                }
             }
         }
         auto better = [&](const CodeIndexItem* x, const CodeIndexItem* y) {
             const DictEntry& a = dict_->Entry(x->entry);
             const DictEntry& c = dict_->Entry(y->entry);
-            if (byFrequency && a.weight != c.weight) return a.weight > c.weight;
-            if (a.order != c.order) return a.order > c.order;
+            if (byFrequency && a.weight != c.weight) {
+                return a.weight > c.weight;
+            }
+            if (a.order != c.order) {
+                return a.order > c.order;
+            }
             return a.weight > c.weight;
         };
         size_t keep = std::min(more.size(), kMaxPredictions * 2);
         std::partial_sort(more.begin(), more.begin() + keep, more.end(), better);
-        for (size_t i = 0; i < keep && list.size() < exactCount_ + kMaxPredictions; ++i)
+        for (size_t i = 0; i < keep && list.size() < exactCount_ + kMaxPredictions; ++i) {
             add(dict_->Entry(more[i]->entry), 3, CodeView(more[i]->code));
+        }
     }
 
     candidates_.reserve(list.size());
-    for (Scored& s : list) candidates_.push_back(std::move(s.cand));
+    for (Scored& s : list) {
+        candidates_.push_back(std::move(s.cand));
+    }
 }
 
 void Engine::MoveSelection(long delta) {
-    if (candidates_.empty()) return;
+    if (candidates_.empty()) {
+        return;
+    }
     long last = static_cast<long>(candidates_.size()) - 1;
     long next = static_cast<long>(selection_) + delta;
     selection_ = static_cast<size_t>(std::clamp(next, 0L, last));
 }
 
 void Engine::SetSelection(size_t index) {
-    if (index < candidates_.size()) selection_ = index;
+    if (index < candidates_.size()) {
+        selection_ = index;
+    }
 }
 
 void Engine::SetPage(size_t page) {
     size_t start = page * options_.pageSize;
-    if (start < candidates_.size()) selection_ = start;
+    if (start < candidates_.size()) {
+        selection_ = start;
+    }
 }
 
 void Engine::CommitCandidate(size_t index, int64_t now, EngineOutput& out) {
-    if (index >= candidates_.size()) return;
+    if (index >= candidates_.size()) {
+        return;
+    }
     Candidate c = candidates_[index];
     out.commit += c.text;
     // For an association, source holds the whole word, so learning and the
     // next association both use it.
-    if (Records()) user_->Record(c.source, now);
+    if (Records()) {
+        user_->Record(c.source, now);
+    }
     Reset();
-    if (options_.association) ShowAssociations(c.source);
+    if (options_.association) {
+        ShowAssociations(c.source);
+    }
 }
 
 void Engine::ShowAssociations(std::u16string_view committed) {
     candidates_.clear();
     selection_ = 0;
     association_ = false;
-    if (dryRun_ || !dict_ || committed.empty()) return;
+    if (dryRun_ || !dict_ || committed.empty()) {
+        return;
+    }
     char32_t last = LastCodePoint(committed);
     auto [b, e] = dict_->Associations(last);
     std::vector<Scored> list;
     std::unordered_set<std::u16string> seen;
     for (auto it = b; it != e && list.size() < kMaxAssociations * 2; ++it) {
         const DictEntry& entry = dict_->Entry(it->entry);
-        if (!AllowedByCharset(entry)) continue;
+        if (!AllowedByCharset(entry)) {
+            continue;
+        }
         Scored s;
         s.cand = MakeCandidate(entry, Candidate::Kind::Association, CodeView(entry.cj5));
         // Show and insert only the continuation (drop the first character).
         size_t skip = FirstCodePoint(s.cand.text) >= 0x10000 ? 2 : 1;
-        if (s.cand.text.size() <= skip) continue;
+        if (s.cand.text.size() <= skip) {
+            continue;
+        }
         s.cand.text = s.cand.text.substr(skip);
-        if (!seen.insert(s.cand.text).second) continue;
+        if (!seen.insert(s.cand.text).second) {
+            continue;
+        }
         s.weight = entry.weight;
-        if (options_.learning && user_) s.used = user_->Lookup(s.cand.source, &s.usage);
+        if (options_.learning && user_) {
+            s.used = user_->Lookup(s.cand.source, &s.usage);
+        }
         list.push_back(std::move(s));
     }
     std::stable_sort(list.begin(), list.end(), [](const Scored& a, const Scored& b) {
-        if (a.used != b.used) return a.used;
-        if (a.used && a.usage.lastUsed != b.usage.lastUsed) return a.usage.lastUsed > b.usage.lastUsed;
+        if (a.used != b.used) {
+            return a.used;
+        }
+        if (a.used && a.usage.lastUsed != b.usage.lastUsed) {
+            return a.usage.lastUsed > b.usage.lastUsed;
+        }
         return a.weight > b.weight;
     });
-    if (list.size() > kMaxAssociations) list.resize(kMaxAssociations);
-    for (Scored& s : list) candidates_.push_back(std::move(s.cand));
+    if (list.size() > kMaxAssociations) {
+        list.resize(kMaxAssociations);
+    }
+    for (Scored& s : list) {
+        candidates_.push_back(std::move(s.cand));
+    }
     association_ = !candidates_.empty();
 }
 
 EngineOutput Engine::Select(size_t index, int64_t now) {
     EngineOutput out;
-    if (index >= candidates_.size()) return out;
+    if (index >= candidates_.size()) {
+        return out;
+    }
     out.consumed = true;
     if (InPrefix()) {
         CommitPrefix(index, now, out);
@@ -624,23 +768,40 @@ EngineOutput Engine::Select(size_t index, int64_t now) {
 
 std::u16string Engine::PunctuationFor(char32_t ch) {
     switch (ch) {
-    case ',': return u"，";
-    case '.': return u"。";
-    case ';': return u"；";
-    case ':': return u"：";
-    case '?': return u"？";
-    case '!': return u"！";
-    case '(': return u"（";
-    case ')': return u"）";
-    case '[': return u"「";
-    case ']': return u"」";
-    case '{': return u"『";
-    case '}': return u"』";
-    case '<': return u"《";
-    case '>': return u"》";
-    case '\\': return u"、";
-    case '~': return u"～";
-    case '^': return u"……";
+    case ',':
+        return u"，";
+    case '.':
+        return u"。";
+    case ';':
+        return u"；";
+    case ':':
+        return u"：";
+    case '?':
+        return u"？";
+    case '!':
+        return u"！";
+    case '(':
+        return u"（";
+    case ')':
+        return u"）";
+    case '[':
+        return u"「";
+    case ']':
+        return u"」";
+    case '{':
+        return u"『";
+    case '}':
+        return u"』";
+    case '<':
+        return u"《";
+    case '>':
+        return u"》";
+    case '\\':
+        return u"、";
+    case '~':
+        return u"～";
+    case '^':
+        return u"……";
     case '\'':
         singleQuoteOpen_ = !singleQuoteOpen_;
         return singleQuoteOpen_ ? u"‘" : u"’";

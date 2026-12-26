@@ -1,0 +1,27 @@
+# build.ps1 checks all C++ against this before building, with the clang-format
+# that comes with Visual Studio. To fix the code: .\build.ps1 -Format
+Language: Cpp
+BasedOnStyle: Google
+Standard: c++17
+
+# Control flow always has braces, and the body is always on its own line.
+InsertBraces: true
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+
+# The rest describes the layout the code already has.
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 0  # Keep the line breaks as written.
+IndentCaseLabels: false
+DerivePointerAlignment: false
+SortIncludes: Never
+SortUsingDeclarations: Never
+IncludeBlocks: Preserve
+AlignTrailingComments:
+  Kind: Leave
+AllowShortEnumsOnASingleLine: false
+PackConstructorInitializers: BinPack
+Macros: ['STDMETHODIMP_(x)=x']

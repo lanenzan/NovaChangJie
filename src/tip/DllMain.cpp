@@ -11,7 +11,9 @@ namespace {
 class ClassFactory final : public IClassFactory {
 public:
     STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
-        if (!ppv) return E_INVALIDARG;
+        if (!ppv) {
+            return E_INVALIDARG;
+        }
         if (riid == IID_IUnknown || riid == IID_IClassFactory) {
             *ppv = static_cast<IClassFactory*>(this);
             AddRef();
@@ -33,10 +35,11 @@ public:
         return TextService::CreateInstance(outer, riid, ppv);
     }
     STDMETHODIMP LockServer(BOOL lock) override {
-        if (lock)
+        if (lock) {
             DllAddRef();
-        else
+        } else {
             DllRelease();
+        }
         return S_OK;
     }
 };
@@ -67,9 +70,13 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
 }
 
 STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void** ppv) {
-    if (!ppv) return E_INVALIDARG;
+    if (!ppv) {
+        return E_INVALIDARG;
+    }
     *ppv = nullptr;
-    if (!IsEqualCLSID(rclsid, CLSID_NovaTextService)) return CLASS_E_CLASSNOTAVAILABLE;
+    if (!IsEqualCLSID(rclsid, CLSID_NovaTextService)) {
+        return CLASS_E_CLASSNOTAVAILABLE;
+    }
     return g_factory.QueryInterface(riid, ppv);
 }
 
@@ -77,8 +84,12 @@ STDAPI DllCanUnloadNow() { return g_dllRefCount.load() == 0 ? S_OK : S_FALSE; }
 
 STDAPI DllRegisterServer() {
     HRESULT hr = RegisterServer();
-    if (SUCCEEDED(hr)) hr = RegisterProfiles();
-    if (SUCCEEDED(hr)) hr = RegisterCategories();
+    if (SUCCEEDED(hr)) {
+        hr = RegisterProfiles();
+    }
+    if (SUCCEEDED(hr)) {
+        hr = RegisterCategories();
+    }
     if (FAILED(hr)) {
         UnregisterCategories();
         UnregisterProfiles();

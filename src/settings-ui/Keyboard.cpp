@@ -16,13 +16,16 @@ namespace {
 bool InUserLanguageList(const std::wstring& item) {
     HKEY root = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\International\\User Profile", 0, KEY_READ, &root) !=
-        ERROR_SUCCESS)
+        ERROR_SUCCESS) {
         return false;
+    }
     bool found = false;
     wchar_t tag[128];
     for (DWORD i = 0; !found; ++i) {
         DWORD len = ARRAYSIZE(tag);
-        if (RegEnumKeyExW(root, i, tag, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        if (RegEnumKeyExW(root, i, tag, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) {
+            break;
+        }
         found = RegGetValueW(root, tag, item.c_str(), RRF_RT_ANY, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
     }
     RegCloseKey(root);
@@ -43,7 +46,9 @@ int ManageKeyboard(bool add, std::vector<std::wstring> langs) {
     auto install = input ? reinterpret_cast<InstallLayoutOrTipFn>(GetProcAddress(input, "InstallLayoutOrTip"))
                          : nullptr;
     if (!install) {
-        if (input) FreeLibrary(input);
+        if (input) {
+            FreeLibrary(input);
+        }
         return 2;
     }
     wchar_t clsid[64], profile[64], quick[64];
@@ -70,8 +75,12 @@ int ManageKeyboard(bool add, std::vector<std::wstring> langs) {
             // Only add what is missing and remove what is there: removing an
             // item from a language the user does not have makes Windows add
             // that language (e.g. an empty zh-HK after uninstalling).
-            if (InUserLanguageList(item) == add) continue;
-            if (!spec.empty()) spec += L';';
+            if (InUserLanguageList(item) == add) {
+                continue;
+            }
+            if (!spec.empty()) {
+                spec += L';';
+            }
             spec += item;
         }
     }

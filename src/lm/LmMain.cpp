@@ -76,18 +76,26 @@ public:
         lastUse_ = GetTickCount64();
         {
             std::shared_lock<std::shared_mutex> lock(mutex_);
-            if (session_) return Run(sentences);
-            if (failed_) return {};
+            if (session_) {
+                return Run(sentences);
+            }
+            if (failed_) {
+                return {};
+            }
         }
         std::unique_lock<std::shared_mutex> lock(mutex_);
-        if (!session_ && !failed_) Load();
+        if (!session_ && !failed_) {
+            Load();
+        }
         lock.unlock();
         std::shared_lock<std::shared_mutex> shared(mutex_);
         return session_ ? Run(sentences) : std::vector<float>();
     }
 
     void UnloadIfIdle() {
-        if (GetTickCount64() - lastUse_ < kIdleUnloadMs) return;
+        if (GetTickCount64() - lastUse_ < kIdleUnloadMs) {
+            return;
+        }
         std::unique_lock<std::shared_mutex> lock(mutex_);
         session_.reset();
     }
@@ -124,9 +132,13 @@ private:
         std::string line;
         int64_t id = 3;
         while (std::getline(in, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
             std::vector<char32_t> cps = CodePoints(Utf8ToUtf16(line));
-            if (cps.size() == 1) vocab_.emplace(cps[0], id);
+            if (cps.size() == 1) {
+                vocab_.emplace(cps[0], id);
+            }
             ++id;
         }
         return !vocab_.empty();
@@ -180,17 +192,22 @@ Model g_model;
 
 bool ParseRequest(const BYTE* data, DWORD size, std::vector<std::u16string>* sentences) {
     auto get32 = [&](DWORD at, uint32_t* v) {
-        if (at + 4 > size) return false;
+        if (at + 4 > size) {
+            return false;
+        }
         std::memcpy(v, data + at, 4);
         return true;
     };
     uint32_t magic, count;
-    if (!get32(0, &magic) || magic != kLmMagic || !get32(4, &count) || count == 0 || count > kLmMaxSentences)
+    if (!get32(0, &magic) || magic != kLmMagic || !get32(4, &count) || count == 0 || count > kLmMaxSentences) {
         return false;
+    }
     DWORD at = 8;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t length;
-        if (!get32(at, &length) || length > kLmMaxLength || at + 4 + length * 2 > size) return false;
+        if (!get32(at, &length) || length > kLmMaxLength || at + 4 + length * 2 > size) {
+            return false;
+        }
         std::u16string s(length, u'\0');
         std::memcpy(s.data(), data + at + 4, length * 2);
         sentences->push_back(std::move(s));
@@ -207,14 +224,18 @@ DWORD WINAPI ServeClient(void* param) {
     while (ReadFile(pipe, request, sizeof(request), &read, nullptr)) {
         std::vector<std::u16string> sentences;
         std::vector<float> scores;
-        if (ParseRequest(request, read, &sentences)) scores = g_model.Score(sentences);
+        if (ParseRequest(request, read, &sentences)) {
+            scores = g_model.Score(sentences);
+        }
         BYTE reply[kLmMaxReply];
         uint32_t magic = kLmMagic, count = static_cast<uint32_t>(scores.size());
         std::memcpy(reply, &magic, 4);
         std::memcpy(reply + 4, &count, 4);
         std::memcpy(reply + 8, scores.data(), count * 4);
         DWORD written = 0;
-        if (!WriteFile(pipe, reply, 8 + count * 4, &written, nullptr)) break;
+        if (!WriteFile(pipe, reply, 8 + count * 4, &written, nullptr)) {
+            break;
+        }
     }
     DisconnectNamedPipe(pipe);
     CloseHandle(pipe);
@@ -230,7 +251,9 @@ DWORD WINAPI IdleWatch(void*) {
 
 int Serve() {
     std::wstring sid;
-    if (!CurrentUserSid(&sid, nullptr)) return 1;
+    if (!CurrentUserSid(&sid, nullptr)) {
+        return 1;
+    }
     const std::wstring name = std::wstring(kLmPipePrefix) + sid;
     // This user (and SYSTEM) only, plus app containers (Store apps) so their
     // input method can connect; low integrity processes may connect too.
@@ -239,7 +262,9 @@ int Serve() {
     const std::wstring sddl = L"O:" + sid + L"D:P(A;;GA;;;SY)(A;;GA;;;" + sid +
                               L")(A;;GRGWRC;;;AC)(A;;GRGWRC;;;S-1-15-2-2)S:(ML;;NW;;;LW)";
     PSECURITY_DESCRIPTOR sd = nullptr;
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sd, nullptr)) return 1;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sd, nullptr)) {
+        return 1;
+    }
     SECURITY_ATTRIBUTES sa = {sizeof(sa), sd, FALSE};
 
     CloseHandle(CreateThread(nullptr, 0, IdleWatch, nullptr, 0, nullptr));
@@ -250,7 +275,9 @@ int Serve() {
                                        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                                        PIPE_UNLIMITED_INSTANCES, kLmMaxReply, kLmMaxRequest, 0, &sa);
         if (pipe == INVALID_HANDLE_VALUE) {
-            if (first) return 0;  // Already running for this user.
+            if (first) {
+                return 0;  // Already running for this user.
+            }
             Sleep(1000);
             continue;
         }
@@ -271,7 +298,9 @@ int ScoreStdin() {
     char line[4096];
     while (std::fgets(line, sizeof(line), stdin)) {
         std::string s(line);
-        while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+        while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) {
+            s.pop_back();
+        }
         std::vector<float> scores = g_model.Score({Utf8ToUtf16(s)});
         if (scores.empty()) {
             std::fprintf(stderr, "model not available\n");

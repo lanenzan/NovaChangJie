@@ -19,10 +19,15 @@ constexpr wchar_t kWindowClass[] = L"NovaChangJieCandidateWindow";
 constexpr wchar_t kReadingClass[] = L"NovaChangJieReadingWindow";
 constexpr wchar_t kBalloonClass[] = L"NovaChangJieBalloonWindow";
 constexpr wchar_t kBalloonTitle[] = L"提示：多功能前導字元鍵";
-constexpr wchar_t kBalloonIntro[] = L"剛才按了 ` 鍵。接著按下列的鍵，可以：";
 constexpr wchar_t kBalloonButton[] = L"不再顯示此提示";
 constexpr wchar_t kClassicTitle[] = L"候選字";
 constexpr float kPadding = 5.0f;
+
+const wchar_t* BalloonIntro(PrefixKey key) {
+    return key == PrefixKey::Apostrophe ? L"剛才按了 ' 鍵。接著按下列的鍵，可以："
+                                        : L"剛才按了 ` 鍵。接著按下列的鍵，可以：";
+}
+
 constexpr float kGap = 8.0f;
 constexpr float kArrowWidth = 22.0f;
 // Posted on WM_DPICHANGED: measure and place the popup again for the new
@@ -42,8 +47,9 @@ D2D1_COLOR_F FromColorRef(COLORREF c, float alpha = 1.0f) {
 
 DWORD ReadUserDword(const wchar_t* key, const wchar_t* name, DWORD fallback) {
     DWORD value = 0, size = sizeof(value);
-    if (RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS)
+    if (RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS) {
         return value;
+    }
     return fallback;
 }
 
@@ -70,11 +76,14 @@ D2D1_COLOR_F AccentColor(bool dark) {
 }
 
 float MeasureWidth(IDWriteFactory* factory, IDWriteTextFormat* format, const std::wstring& s) {
-    if (s.empty()) return 0;
+    if (s.empty()) {
+        return 0;
+    }
     ComPtr<IDWriteTextLayout> layout;
     if (FAILED(factory->CreateTextLayout(s.c_str(), static_cast<UINT32>(s.size()), format, 4096.0f, 4096.0f,
-                                         &layout)))
+                                         &layout))) {
         return 0;
+    }
     DWRITE_TEXT_METRICS m = {};
     layout->GetMetrics(&m);
     return std::ceil(m.widthIncludingTrailingWhitespace);
@@ -105,7 +114,9 @@ POINT PopupPosition(bool haveAnchor, const RECT& anchor, int w, int h) {
     MONITORINFO mi = {sizeof(mi)};
     GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mi);
     const RECT& work = mi.rcWork;
-    if (pt.y + h > work.bottom) pt.y = anchorTop - h - 2;  // Flip above the text.
+    if (pt.y + h > work.bottom) {
+        pt.y = anchorTop - h - 2;  // Flip above the text.
+    }
     pt.x = std::max(work.left, std::min(pt.x, work.right - w));
     pt.y = std::max(work.top, std::min(pt.y, work.bottom - h));
     return pt;
@@ -145,7 +156,9 @@ COLORREF Blend(const D2D1_COLOR_F& c, const D2D1_COLOR_F& back) {
 }
 
 int TextWidth(HDC dc, const std::wstring& s) {
-    if (s.empty()) return 0;
+    if (s.empty()) {
+        return 0;
+    }
     SIZE size = {};
     GetTextExtentPoint32W(dc, s.c_str(), static_cast<int>(s.size()), &size);
     return size.cx;
@@ -179,18 +192,32 @@ void SetClassicFrame(HWND hwnd, bool classic) {
 }  // namespace
 
 void UnregisterCandidateWindowClass() {
-    if (g_classRegistered.exchange(false)) UnregisterClassW(kWindowClass, g_hInstance);
-    if (g_readingClassRegistered.exchange(false)) UnregisterClassW(kReadingClass, g_hInstance);
-    if (g_balloonClassRegistered.exchange(false)) UnregisterClassW(kBalloonClass, g_hInstance);
+    if (g_classRegistered.exchange(false)) {
+        UnregisterClassW(kWindowClass, g_hInstance);
+    }
+    if (g_readingClassRegistered.exchange(false)) {
+        UnregisterClassW(kReadingClass, g_hInstance);
+    }
+    if (g_balloonClassRegistered.exchange(false)) {
+        UnregisterClassW(kBalloonClass, g_hInstance);
+    }
 }
 
 CandidateUI::CandidateUI(TextService* owner) : owner_(owner) { DllAddRef(); }
 
 CandidateUI::~CandidateUI() {
-    if (hwnd_) DestroyWindow(hwnd_);
-    if (readingHwnd_) DestroyWindow(readingHwnd_);
-    if (balloonHwnd_) DestroyWindow(balloonHwnd_);
-    if (classicFont_) DeleteObject(classicFont_);
+    if (hwnd_) {
+        DestroyWindow(hwnd_);
+    }
+    if (readingHwnd_) {
+        DestroyWindow(readingHwnd_);
+    }
+    if (balloonHwnd_) {
+        DestroyWindow(balloonHwnd_);
+    }
+    if (classicFont_) {
+        DeleteObject(classicFont_);
+    }
     DllRelease();
 }
 
@@ -198,7 +225,9 @@ CandidateUI::~CandidateUI() {
 // IUnknown / ITfUIElement / ITfCandidateListUIElement(Behavior)
 
 STDMETHODIMP CandidateUI::QueryInterface(REFIID riid, void** ppv) {
-    if (!ppv) return E_INVALIDARG;
+    if (!ppv) {
+        return E_INVALIDARG;
+    }
     if (riid == IID_IUnknown || riid == IID_ITfUIElement || riid == IID_ITfCandidateListUIElement ||
         riid == IID_ITfCandidateListUIElementBehavior) {
         *ppv = static_cast<ITfCandidateListUIElementBehavior*>(this);
@@ -213,79 +242,108 @@ STDMETHODIMP_(ULONG) CandidateUI::AddRef() { return ++refs_; }
 
 STDMETHODIMP_(ULONG) CandidateUI::Release() {
     ULONG r = --refs_;
-    if (r == 0) delete this;
+    if (r == 0) {
+        delete this;
+    }
     return r;
 }
 
 STDMETHODIMP CandidateUI::GetDescription(BSTR* pbstrDescription) {
-    if (!pbstrDescription) return E_INVALIDARG;
+    if (!pbstrDescription) {
+        return E_INVALIDARG;
+    }
     *pbstrDescription = SysAllocString(L"NovaChangJie candidate list");
     return *pbstrDescription ? S_OK : E_OUTOFMEMORY;
 }
 
 STDMETHODIMP CandidateUI::GetGUID(GUID* pguid) {
-    if (!pguid) return E_INVALIDARG;
+    if (!pguid) {
+        return E_INVALIDARG;
+    }
     *pguid = GUID_NovaCandidateUIElement;
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::Show(BOOL bShow) {
     showOwnWindow_ = bShow != FALSE;
-    if (showOwnWindow_)
+    if (showOwnWindow_) {
         ShowWindowIfAllowed();
-    else
+    } else {
         HideWindow();
+    }
     UpdateBalloon();
     UpdateReading();
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::IsShown(BOOL* pbShow) {
-    if (!pbShow) return E_INVALIDARG;
+    if (!pbShow) {
+        return E_INVALIDARG;
+    }
     *pbShow = hwnd_ && IsWindowVisible(hwnd_);
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::GetUpdatedFlags(DWORD* pdwFlags) {
-    if (!pdwFlags) return E_INVALIDARG;
+    if (!pdwFlags) {
+        return E_INVALIDARG;
+    }
     *pdwFlags = TF_CLUIE_DOCUMENTMGR | TF_CLUIE_COUNT | TF_CLUIE_SELECTION | TF_CLUIE_STRING |
                 TF_CLUIE_PAGEINDEX | TF_CLUIE_CURRENTPAGE;
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::GetDocumentMgr(ITfDocumentMgr** ppdim) {
-    if (!ppdim) return E_INVALIDARG;
+    if (!ppdim) {
+        return E_INVALIDARG;
+    }
     *ppdim = documentMgr_.Get();
-    if (*ppdim) (*ppdim)->AddRef();
+    if (*ppdim) {
+        (*ppdim)->AddRef();
+    }
     return *ppdim ? S_OK : E_FAIL;
 }
 
 STDMETHODIMP CandidateUI::GetCount(UINT* puCount) {
-    if (!puCount) return E_INVALIDARG;
+    if (!puCount) {
+        return E_INVALIDARG;
+    }
     *puCount = static_cast<UINT>(all_.size());
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::GetSelection(UINT* puIndex) {
-    if (!puIndex) return E_INVALIDARG;
+    if (!puIndex) {
+        return E_INVALIDARG;
+    }
     *puIndex = static_cast<UINT>(selection_);
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::GetString(UINT uIndex, BSTR* pstr) {
-    if (!pstr) return E_INVALIDARG;
+    if (!pstr) {
+        return E_INVALIDARG;
+    }
     *pstr = nullptr;
-    if (uIndex >= all_.size()) return E_INVALIDARG;
+    if (uIndex >= all_.size()) {
+        return E_INVALIDARG;
+    }
     *pstr = SysAllocStringLen(all_[uIndex].c_str(), static_cast<UINT>(all_[uIndex].size()));
     return *pstr ? S_OK : E_OUTOFMEMORY;
 }
 
 STDMETHODIMP CandidateUI::GetPageIndex(UINT* pIndex, UINT uSize, UINT* puPageCnt) {
-    if (!puPageCnt) return E_INVALIDARG;
+    if (!puPageCnt) {
+        return E_INVALIDARG;
+    }
     *puPageCnt = static_cast<UINT>(pageCount_);
     if (pIndex) {
-        if (uSize < pageCount_) return E_NOT_SUFFICIENT_BUFFER;
-        for (size_t i = 0; i < pageCount_; ++i) pIndex[i] = static_cast<UINT>(i * pageSize_);
+        if (uSize < pageCount_) {
+            return E_NOT_SUFFICIENT_BUFFER;
+        }
+        for (size_t i = 0; i < pageCount_; ++i) {
+            pIndex[i] = static_cast<UINT>(i * pageSize_);
+        }
     }
     return S_OK;
 }
@@ -293,26 +351,34 @@ STDMETHODIMP CandidateUI::GetPageIndex(UINT* pIndex, UINT uSize, UINT* puPageCnt
 STDMETHODIMP CandidateUI::SetPageIndex(UINT*, UINT) { return E_NOTIMPL; }  // Fixed page size.
 
 STDMETHODIMP CandidateUI::GetCurrentPage(UINT* puPage) {
-    if (!puPage) return E_INVALIDARG;
+    if (!puPage) {
+        return E_INVALIDARG;
+    }
     *puPage = pageSize_ ? static_cast<UINT>(selection_ / pageSize_) : 0;
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::SetSelection(UINT nIndex) {
-    if (!owner_ || nIndex >= all_.size()) return E_INVALIDARG;
+    if (!owner_ || nIndex >= all_.size()) {
+        return E_INVALIDARG;
+    }
     owner_->SetCandidateSelection(nIndex);
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::Finalize() {
-    if (!owner_) return E_FAIL;
+    if (!owner_) {
+        return E_FAIL;
+    }
     ComPtr<CandidateUI> keep(this);
     owner_->SelectCandidate(selection_);
     return S_OK;
 }
 
 STDMETHODIMP CandidateUI::Abort() {
-    if (!owner_) return E_FAIL;
+    if (!owner_) {
+        return E_FAIL;
+    }
     ComPtr<CandidateUI> keep(this);
     owner_->CancelComposition();
     return S_OK;
@@ -325,7 +391,9 @@ void CandidateUI::SetOptions(const Options& options) {
     if (options.traditionalLook != options_.traditionalLook) {
         HideWindow();
         HideReading();
-        if (hwnd_) SetClassicFrame(hwnd_, options.traditionalLook);
+        if (hwnd_) {
+            SetClassicFrame(hwnd_, options.traditionalLook);
+        }
     }
     options_ = options;
     if (formatFontSize_ != static_cast<float>(options_.fontSize)) {
@@ -336,13 +404,17 @@ void CandidateUI::SetOptions(const Options& options) {
 }
 
 void CandidateUI::Update(const Engine& engine, const RECT* anchor, ITfContext* context) {
-    if (!owner_) return;
+    if (!owner_) {
+        return;
+    }
     if (anchor) {
         anchor_ = *anchor;
         haveAnchor_ = true;
     }
     prefixMenu_ = engine.InPrefixMenu();
-    if (!prefixMenu_) balloonDismissed_ = false;
+    if (!prefixMenu_) {
+        balloonDismissed_ = false;
+    }
     reading_.clear();
     readingFailed_ = false;
     if (options_.traditionalLook) {
@@ -367,8 +439,9 @@ void CandidateUI::Update(const Engine& engine, const RECT* anchor, ITfContext* c
     const auto& candidates = engine.Candidates();
     all_.clear();
     all_.reserve(candidates.size());
-    for (const Candidate& c : candidates)
+    for (const Candidate& c : candidates) {
         all_.emplace_back(reinterpret_cast<const wchar_t*>(c.text.c_str()), c.text.size());
+    }
     selection_ = engine.Selection();
     pageSize_ = engine.PageSize();
     pageStart_ = engine.PageStart();
@@ -381,16 +454,21 @@ void CandidateUI::Update(const Engine& engine, const RECT* anchor, ITfContext* c
         item.label = label.empty() ? std::to_wstring(i - pageStart_ + 1)
                                    : std::wstring(reinterpret_cast<const wchar_t*>(label.c_str()), label.size());
         item.text = all_[i];
-        for (char c : candidates[i].hint)
+        for (char c : candidates[i].hint) {
             item.hint += options_.showLetters ? static_cast<wchar_t>(c) : static_cast<wchar_t>(Engine::RadicalFor(c));
+        }
         page_.push_back(std::move(item));
     }
 
     documentMgr_.Reset();
-    if (context) context->GetDocumentMgr(&documentMgr_);
+    if (context) {
+        context->GetDocumentMgr(&documentMgr_);
+    }
 
     ComPtr<ITfUIElementMgr> mgr;
-    if (owner_->ThreadMgr()) owner_->ThreadMgr()->QueryInterface(IID_PPV_ARGS(&mgr));
+    if (owner_->ThreadMgr()) {
+        owner_->ThreadMgr()->QueryInterface(IID_PPV_ARGS(&mgr));
+    }
     if (!elementBegun_) {
         BOOL show = TRUE;
         elementId_ = static_cast<DWORD>(-1);
@@ -411,27 +489,34 @@ void CandidateUI::Update(const Engine& engine, const RECT* anchor, ITfContext* c
 void CandidateUI::Move(const RECT& anchor) {
     anchor_ = anchor;
     haveAnchor_ = true;
-    if (hwnd_ && IsWindowVisible(hwnd_)) PositionWindow();
+    if (hwnd_ && IsWindowVisible(hwnd_)) {
+        PositionWindow();
+    }
     UpdateBalloon();
     UpdateReading();
 }
 
 void CandidateUI::SetThreadFocus(bool focused) {
     threadFocused_ = focused;
-    if (focused)
+    if (focused) {
         ShowWindowIfAllowed();
-    else
+    } else {
         HideWindow();
+    }
     UpdateBalloon();
     UpdateReading();
 }
 
 void CandidateUI::EndElement() {
-    if (!elementBegun_) return;
+    if (!elementBegun_) {
+        return;
+    }
     elementBegun_ = false;
     if (elementId_ != static_cast<DWORD>(-1) && owner_ && owner_->ThreadMgr()) {
         ComPtr<ITfUIElementMgr> mgr;
-        if (SUCCEEDED(owner_->ThreadMgr()->QueryInterface(IID_PPV_ARGS(&mgr)))) mgr->EndUIElement(elementId_);
+        if (SUCCEEDED(owner_->ThreadMgr()->QueryInterface(IID_PPV_ARGS(&mgr)))) {
+            mgr->EndUIElement(elementId_);
+        }
     }
     elementId_ = static_cast<DWORD>(-1);
 }
@@ -459,7 +544,9 @@ void CandidateUI::Destroy() {
 // Window
 
 bool CandidateUI::EnsureWindow() {
-    if (hwnd_) return true;
+    if (hwnd_) {
+        return true;
+    }
     if (!g_classRegistered.load()) {
         WNDCLASSEXW wc = {sizeof(wc)};
         wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -467,15 +554,21 @@ bool CandidateUI::EnsureWindow() {
         wc.hInstance = g_hInstance;
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.lpszClassName = kWindowClass;
-        if (RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS) g_classRegistered = true;
+        if (RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+            g_classRegistered = true;
+        }
     }
     hwnd_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kWindowClass, L"", WS_POPUP, 0, 0,
                             1, 1, nullptr, nullptr, g_hInstance, this);
-    if (!hwnd_) return false;
+    if (!hwnd_) {
+        return false;
+    }
     // Windows 11: rounded corners and a theme-matched border (ignored on 10).
     DWM_WINDOW_CORNER_PREFERENCE corner = DWMWCP_ROUNDSMALL;
     dwmRounded_ = SUCCEEDED(DwmSetWindowAttribute(hwnd_, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner)));
-    if (options_.traditionalLook) SetClassicFrame(hwnd_, true);
+    if (options_.traditionalLook) {
+        SetClassicFrame(hwnd_, true);
+    }
     return true;
 }
 
@@ -487,14 +580,18 @@ float CandidateUI::Scale() const {
 bool CandidateUI::EnsureTextFormats() {
     if (!dwrite_ &&
         FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
-                                   reinterpret_cast<IUnknown**>(dwrite_.GetAddressOf()))))
+                                   reinterpret_cast<IUnknown**>(dwrite_.GetAddressOf())))) {
         return false;
-    if (textFormat_) return true;
+    }
+    if (textFormat_) {
+        return true;
+    }
     float size = static_cast<float>(options_.fontSize);
     auto make = [&](const wchar_t* family, float px, ComPtr<IDWriteTextFormat>& out) {
         if (FAILED(dwrite_->CreateTextFormat(family, nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-                                             DWRITE_FONT_STRETCH_NORMAL, px, L"zh-TW", &out)))
+                                             DWRITE_FONT_STRETCH_NORMAL, px, L"zh-TW", &out))) {
             return false;
+        }
         out->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         out->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         return true;
@@ -510,7 +607,9 @@ bool CandidateUI::EnsureTextFormats() {
 }
 
 void CandidateUI::LayoutItems() {
-    if (!EnsureTextFormats()) return;
+    if (!EnsureTextFormats()) {
+        return;
+    }
     const float rowH = std::ceil(options_.fontSize * 1.75f);
     const bool vertical = options_.layout == CandidateLayout::Vertical;
     float maxLabel = 0, maxText = 0, maxHint = 0;
@@ -552,11 +651,15 @@ void CandidateUI::LayoutItems() {
         }
         size_ = D2D1::SizeF(x + kPadding, rowH + 2 * kPadding);
     }
-    if (!paged) prevRect_ = nextRect_ = D2D1::RectF();
+    if (!paged) {
+        prevRect_ = nextRect_ = D2D1::RectF();
+    }
 }
 
 void CandidateUI::PositionWindow() {
-    if (!hwnd_) return;
+    if (!hwnd_) {
+        return;
+    }
     for (int pass = 0; pass < 2; ++pass) {
         const float s = Scale();
         const int w = static_cast<int>(std::ceil(size_.width * s));
@@ -564,8 +667,12 @@ void CandidateUI::PositionWindow() {
 
         const POINT pt = PopupPosition(haveAnchor_, anchor_, w, h);
         SetWindowPos(hwnd_, HWND_TOPMOST, pt.x, pt.y, w, h, SWP_NOACTIVATE);
-        if (Scale() == s) break;  // Moved to a monitor with another DPI: redo.
-        if (options_.traditionalLook) LayoutClassic();  // Measured in pixels.
+        if (Scale() == s) {
+            break;  // Moved to a monitor with another DPI: redo.
+        }
+        if (options_.traditionalLook) {
+            LayoutClassic();  // Measured in pixels.
+        }
     }
     if (target_) {
         RECT rc;
@@ -582,19 +689,26 @@ void CandidateUI::ShowWindowIfAllowed() {
         HideWindow();
         return;
     }
-    if (!EnsureWindow()) return;
-    if (options_.traditionalLook)
+    if (!EnsureWindow()) {
+        return;
+    }
+    if (options_.traditionalLook) {
         LayoutClassic();
-    else
+    } else {
         LayoutItems();
+    }
     PositionWindow();
-    if (!IsWindowVisible(hwnd_)) ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+    if (!IsWindowVisible(hwnd_)) {
+        ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+    }
     InvalidateRect(hwnd_, nullptr, FALSE);
     UpdateWindow(hwnd_);
 }
 
 void CandidateUI::HideWindow() {
-    if (hwnd_ && IsWindowVisible(hwnd_)) ShowWindow(hwnd_, SW_HIDE);
+    if (hwnd_ && IsWindowVisible(hwnd_)) {
+        ShowWindow(hwnd_, SW_HIDE);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -632,8 +746,12 @@ CandidateUI::Palette CandidateUI::CurrentPalette() const {
 }
 
 bool CandidateUI::EnsureDeviceResources() {
-    if (target_) return true;
-    if (!d2d_ && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, d2d_.GetAddressOf()))) return false;
+    if (target_) {
+        return true;
+    }
+    if (!d2d_ && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, d2d_.GetAddressOf()))) {
+        return false;
+    }
     RECT rc;
     GetClientRect(hwnd_, &rc);
     float dpi = Scale() * 96.0f;
@@ -647,7 +765,9 @@ bool CandidateUI::EnsureDeviceResources() {
 void CandidateUI::DiscardDeviceResources() { target_.Reset(); }
 
 void CandidateUI::Render() {
-    if (!hwnd_ || page_.empty() || !EnsureTextFormats() || !EnsureDeviceResources()) return;
+    if (!hwnd_ || page_.empty() || !EnsureTextFormats() || !EnsureDeviceResources()) {
+        return;
+    }
     const Palette p = CurrentPalette();
     const bool vertical = options_.layout == CandidateLayout::Vertical;
 
@@ -679,10 +799,11 @@ void CandidateUI::Render() {
                 D2D1::RoundedRect(D2D1::RectF(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1), 4, 4), brush.Get());
             brush->SetColor(p.accent);
             float cy = (r.top + r.bottom) / 2, ph = (r.bottom - r.top) * 0.42f;
-            if (vertical)
+            if (vertical) {
                 target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 3, cy - ph / 2, r.left + 6, cy + ph / 2), 1.5f, 1.5f), brush.Get());
-            else
+            } else {
                 target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF((r.left + r.right) / 2 - 8, r.bottom - 4, (r.left + r.right) / 2 + 8, r.bottom - 1.5f), 1.5f, 1.5f), brush.Get());
+            }
         }
         float x = r.left + (vertical ? 12.0f : 8.0f);
         brush->SetColor(selected ? p.selectedText : p.secondary);
@@ -692,7 +813,9 @@ void CandidateUI::Render() {
         x += vertical ? 0 : it.labelWidth + 5;
         if (vertical) {
             float labelColumn = 0;
-            for (const Item& o : page_) labelColumn = std::max(labelColumn, o.labelWidth);
+            for (const Item& o : page_) {
+                labelColumn = std::max(labelColumn, o.labelWidth);
+            }
             x += labelColumn + kGap;
         }
         brush->SetColor(selected ? p.selectedText : p.text);
@@ -712,10 +835,11 @@ void CandidateUI::Render() {
         std::wstring counter = std::to_wstring(page + 1) + L"/" + std::to_wstring(pageCount_);
         float cw = MeasureWidth(dwrite_.Get(), labelFormat_.Get(), counter);
         brush->SetColor(p.hint);
-        if (vertical)
+        if (vertical) {
             target_->DrawText(counter.c_str(), static_cast<UINT32>(counter.size()), labelFormat_.Get(),
                               D2D1::RectF(prevRect_.left - cw - 4, prevRect_.top, prevRect_.left, prevRect_.bottom),
                               brush.Get());
+        }
         brush->SetColor(page > 0 ? p.secondary : p.hint);
         target_->DrawText(L"‹", 1, textFormat_.Get(),
                           D2D1::RectF(prevRect_.left + 6, prevRect_.top, prevRect_.right, prevRect_.bottom), brush.Get());
@@ -724,11 +848,15 @@ void CandidateUI::Render() {
                           D2D1::RectF(nextRect_.left + 6, nextRect_.top, nextRect_.right, nextRect_.bottom), brush.Get());
     }
 
-    if (target_->EndDraw() == D2DERR_RECREATE_TARGET) DiscardDeviceResources();
+    if (target_->EndDraw() == D2DERR_RECREATE_TARGET) {
+        DiscardDeviceResources();
+    }
 }
 
 void CandidateUI::OnClick(POINT pt) {
-    if (!owner_) return;
+    if (!owner_) {
+        return;
+    }
     ComPtr<CandidateUI> keep(this);
     const float s = Scale();
     const float x = pt.x / s, y = pt.y / s;
@@ -753,8 +881,12 @@ void CandidateUI::OnClick(POINT pt) {
 // 傳統模式: classic gray candidate list and reading box (GDI, device pixels)
 
 HFONT CandidateUI::ClassicFont(UINT dpi) {
-    if (classicFont_ && classicFontDpi_ == dpi && classicFontSize_ == options_.fontSize) return classicFont_;
-    if (classicFont_) DeleteObject(classicFont_);
+    if (classicFont_ && classicFontDpi_ == dpi && classicFontSize_ == options_.fontSize) {
+        return classicFont_;
+    }
+    if (classicFont_) {
+        DeleteObject(classicFont_);
+    }
     LOGFONTW lf = {};
     lf.lfHeight = -MulDiv(static_cast<int>(options_.fontSize), static_cast<int>(dpi), 96);
     lf.lfWeight = FW_NORMAL;
@@ -768,7 +900,9 @@ HFONT CandidateUI::ClassicFont(UINT dpi) {
 }
 
 void CandidateUI::LayoutClassic() {
-    if (!hwnd_) return;
+    if (!hwnd_) {
+        return;
+    }
     const UINT dpi = GetDpiForWindow(hwnd_) ? GetDpiForWindow(hwnd_) : 96;
     const auto px = [dpi](int v) { return MulDiv(v, static_cast<int>(dpi), 96); };
     HDC dc = GetDC(hwnd_);
@@ -793,7 +927,9 @@ void CandidateUI::LayoutClassic() {
     const int contentW = std::max(listW + sbW, TextWidth(dc, title) + 2 * pad);
     // A paged list keeps the height of a full page, so the scroll bar has room.
     size_t rows = paged ? std::max(page_.size(), pageSize_) : page_.size();
-    if (paged) rows = std::max<size_t>(rows, 4);
+    if (paged) {
+        rows = std::max<size_t>(rows, 4);
+    }
 
     classicPad_ = pad;
     classicLabelWidth_ = labelW;
@@ -803,9 +939,10 @@ void CandidateUI::LayoutClassic() {
     const int listH = static_cast<int>(rows) * rowH;
     classicList_ = {edge, top, edge + contentW - sbW, top + listH};
     classicRows_.clear();
-    for (size_t i = 0; i < page_.size(); ++i)
+    for (size_t i = 0; i < page_.size(); ++i) {
         classicRows_.push_back({classicList_.left, top + static_cast<int>(i) * rowH, classicList_.right,
                                 top + static_cast<int>(i + 1) * rowH});
+    }
     if (paged) {
         const int right = edge + contentW;
         classicMore_ = {right - sbW, top + listH - rowH, right, top + listH};
@@ -830,14 +967,20 @@ void CandidateUI::LayoutClassic() {
 }
 
 void CandidateUI::RenderClassic(HDC hdc) {
-    if (!hwnd_ || page_.empty()) return;
+    if (!hwnd_ || page_.empty()) {
+        return;
+    }
     RECT client;
     GetClientRect(hwnd_, &client);
     HDC dc = CreateCompatibleDC(hdc);
     HBITMAP bitmap = CreateCompatibleBitmap(hdc, client.right, client.bottom);
     if (!dc || !bitmap) {
-        if (bitmap) DeleteObject(bitmap);
-        if (dc) DeleteDC(dc);
+        if (bitmap) {
+            DeleteObject(bitmap);
+        }
+        if (dc) {
+            DeleteDC(dc);
+        }
         return;
     }
     HGDIOBJ oldBitmap = SelectObject(dc, bitmap);
@@ -863,7 +1006,7 @@ void CandidateUI::RenderClassic(HDC hdc) {
     RECT titleRect = classicTitle_;
     titleRect.left += classicPad_;
     SetTextColor(dc, reading_.empty() || hc || !options_.useCodeColors ? GetSysColor(COLOR_BTNTEXT)
-                                                                        : static_cast<COLORREF>(options_.codeColor));
+                                                                       : static_cast<COLORREF>(options_.codeColor));
     DrawTextW(dc, title.c_str(), static_cast<int>(title.size()), &titleRect,
               DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
     Fill(dc, {classicTitle_.left, classicTitle_.bottom, classicTitle_.right, classicTitle_.bottom + 1},
@@ -932,17 +1075,23 @@ void CandidateUI::RenderClassic(HDC hdc) {
 }
 
 void CandidateUI::OnClickClassic(POINT pt) {
-    if (!owner_) return;
+    if (!owner_) {
+        return;
+    }
     ComPtr<CandidateUI> keep(this);
     if (pageCount_ > 1) {
         const long page = pageSize_ ? static_cast<long>(selection_ / pageSize_) : 0;
         const long last = static_cast<long>(pageCount_) - 1;
         if (Inside(classicUp_, pt) || (Inside(classicTrack_, pt) && pt.y < classicThumb_.top)) {
-            if (page > 0) owner_->ChangePage(-1);
+            if (page > 0) {
+                owner_->ChangePage(-1);
+            }
             return;
         }
         if (Inside(classicDown_, pt) || (Inside(classicTrack_, pt) && pt.y >= classicThumb_.bottom)) {
-            if (page < last) owner_->ChangePage(1);
+            if (page < last) {
+                owner_->ChangePage(1);
+            }
             return;
         }
         if (Inside(classicMore_, pt)) {
@@ -976,12 +1125,15 @@ void CandidateUI::UpdateBalloon() {
             wc.hInstance = g_hInstance;
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
             wc.lpszClassName = kBalloonClass;
-            if (RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS)
+            if (RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
                 g_balloonClassRegistered = true;
+            }
         }
         balloonHwnd_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kBalloonClass, L"",
                                        WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, g_hInstance, this);
-        if (!balloonHwnd_) return;
+        if (!balloonHwnd_) {
+            return;
+        }
     }
     const bool classic = options_.traditionalLook;
     SetClassicFrame(balloonHwnd_, classic);
@@ -1044,15 +1196,21 @@ void CandidateUI::UpdateBalloon() {
     for (int pass = 0; pass < 2; ++pass) {
         const UINT dpi = GetDpiForWindow(balloonHwnd_) ? GetDpiForWindow(balloonHwnd_) : 96;
         place(dpi);
-        if (GetDpiForWindow(balloonHwnd_) == dpi) break;
+        if (GetDpiForWindow(balloonHwnd_) == dpi) {
+            break;
+        }
     }
-    if (!IsWindowVisible(balloonHwnd_)) ShowWindow(balloonHwnd_, SW_SHOWNOACTIVATE);
+    if (!IsWindowVisible(balloonHwnd_)) {
+        ShowWindow(balloonHwnd_, SW_SHOWNOACTIVATE);
+    }
     InvalidateRect(balloonHwnd_, nullptr, FALSE);
     UpdateWindow(balloonHwnd_);
 }
 
 void CandidateUI::HideBalloon() {
-    if (balloonHwnd_ && IsWindowVisible(balloonHwnd_)) ShowWindow(balloonHwnd_, SW_HIDE);
+    if (balloonHwnd_ && IsWindowVisible(balloonHwnd_)) {
+        ShowWindow(balloonHwnd_, SW_HIDE);
+    }
 }
 
 namespace {
@@ -1093,7 +1251,7 @@ void CandidateUI::LayoutBalloon(HDC dc, UINT dpi, SIZE* size) {
     const int margin = classic ? px(12) : px(16);
     int width = icon + px(8) + TextWidth(dc, kBalloonTitle) + px(16) + icon;
     SelectObject(dc, font);
-    width = std::max(width, TextWidth(dc, kBalloonIntro));
+    width = std::max(width, TextWidth(dc, BalloonIntro(options_.prefixKey)));
     int keyW = 0, textW = 0;
     for (const Item& it : page_) {
         keyW = std::max(keyW, TextWidth(dc, it.label));
@@ -1122,8 +1280,12 @@ void CandidateUI::RenderBalloon(HDC hdc) {
     HDC dc = CreateCompatibleDC(hdc);
     HBITMAP bitmap = CreateCompatibleBitmap(hdc, client.right, client.bottom);
     if (!dc || !bitmap) {
-        if (bitmap) DeleteObject(bitmap);
-        if (dc) DeleteDC(dc);
+        if (bitmap) {
+            DeleteObject(bitmap);
+        }
+        if (dc) {
+            DeleteDC(dc);
+        }
         return;
     }
     HGDIOBJ oldBitmap = SelectObject(dc, bitmap);
@@ -1136,8 +1298,9 @@ void CandidateUI::RenderBalloon(HDC hdc) {
     if (!classic) {
         // Windows 11 draws the rounded border; Windows 10 gets a plain one.
         COLORREF border = ToColorRef(p.border);
-        if (FAILED(DwmSetWindowAttribute(balloonHwnd_, DWMWA_BORDER_COLOR, &border, sizeof(border))))
+        if (FAILED(DwmSetWindowAttribute(balloonHwnd_, DWMWA_BORDER_COLOR, &border, sizeof(border)))) {
             Frame(dc, client, border);
+        }
     }
     // Body coordinates are offset by the tail when it is on top.
     const int dy = balloonTailTop_ ? balloonTailH_ : 0;
@@ -1167,9 +1330,12 @@ void CandidateUI::RenderBalloon(HDC hdc) {
         HICON shared = static_cast<HICON>(LoadImageW(nullptr, IDI_INFORMATION, IMAGE_ICON, 0, 0, LR_SHARED));
         HICON info = shared ? static_cast<HICON>(CopyImage(shared, IMAGE_ICON, icon, icon, LR_COPYFROMRESOURCE))
                             : nullptr;
-        if (HICON draw = info ? info : shared)
+        if (HICON draw = info ? info : shared) {
             DrawIconEx(dc, margin, dy + margin + (titleH - icon) / 2, draw, icon, icon, 0, nullptr, DI_NORMAL);
-        if (info) DestroyIcon(info);
+        }
+        if (info) {
+            DestroyIcon(info);
+        }
         DrawFrameControl(dc, &close, DFC_CAPTION, DFCS_CAPTIONCLOSE | DFCS_FLAT);
     } else {
         HFONT glyphs = IconFont(dpi, 16);
@@ -1192,10 +1358,12 @@ void CandidateUI::RenderBalloon(HDC hdc) {
     SelectObject(dc, font);
     int y = dy + margin + titleH + px(8);
     r = {margin, y, client.right - margin, y + lineH};
-    DrawTextW(dc, kBalloonIntro, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+    DrawTextW(dc, BalloonIntro(options_.prefixKey), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
     y += lineH;
     int keyW = 0;
-    for (const Item& it : page_) keyW = std::max(keyW, TextWidth(dc, it.label));
+    for (const Item& it : page_) {
+        keyW = std::max(keyW, TextWidth(dc, it.label));
+    }
     for (const Item& it : page_) {
         r = {margin + px(16), y, margin + px(16) + keyW, y + lineH};
         DrawTextW(dc, it.label.c_str(), static_cast<int>(it.label.size()), &r,
@@ -1242,7 +1410,9 @@ void CandidateUI::RenderBalloon(HDC hdc) {
 }
 
 void CandidateUI::OnClickBalloon(POINT pt) {
-    if (!owner_) return;
+    if (!owner_) {
+        return;
+    }
     ComPtr<CandidateUI> keep(this);
     pt.y -= balloonTailTop_ ? balloonTailH_ : 0;
     if (Inside(balloonButton_, pt)) {
@@ -1267,7 +1437,9 @@ LRESULT CALLBACK CandidateUI::BalloonWndProc(HWND hwnd, UINT msg, WPARAM wParam,
     case WM_PAINT: {
         PAINTSTRUCT ps;
         BeginPaint(hwnd, &ps);
-        if (self) self->RenderBalloon(ps.hdc);
+        if (self) {
+            self->RenderBalloon(ps.hdc);
+        }
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -1275,17 +1447,23 @@ LRESULT CALLBACK CandidateUI::BalloonWndProc(HWND hwnd, UINT msg, WPARAM wParam,
         PostMessageW(hwnd, kRelayoutMessage, 0, 0);
         return 0;
     case kRelayoutMessage:
-        if (self && IsWindowVisible(hwnd)) self->UpdateBalloon();
+        if (self && IsWindowVisible(hwnd)) {
+            self->UpdateBalloon();
+        }
         return 0;
     case WM_ERASEBKGND:
         return 1;
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
     case WM_LBUTTONUP:
-        if (self) self->OnClickBalloon({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+        if (self) {
+            self->OnClickBalloon({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+        }
         return 0;
     case WM_NCDESTROY:
-        if (self) self->balloonHwnd_ = nullptr;
+        if (self) {
+            self->balloonHwnd_ = nullptr;
+        }
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
         break;
     default:
@@ -1312,12 +1490,15 @@ void CandidateUI::UpdateReading() {
             wc.hInstance = g_hInstance;
             wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
             wc.lpszClassName = kReadingClass;
-            if (RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS)
+            if (RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
                 g_readingClassRegistered = true;
+            }
         }
         readingHwnd_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kReadingClass, L"",
                                        WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, g_hInstance, this);
-        if (!readingHwnd_) return;
+        if (!readingHwnd_) {
+            return;
+        }
         SetClassicFrame(readingHwnd_, true);
     }
     // Size for five radicals, so the box does not grow while typing.
@@ -1334,15 +1515,21 @@ void CandidateUI::UpdateReading() {
         const int w = textW + 2 * frame, h = tm.tmHeight + 2 * frame;
         const POINT pt = PopupPosition(haveAnchor_, anchor_, w, h);
         SetWindowPos(readingHwnd_, HWND_TOPMOST, pt.x, pt.y, w, h, SWP_NOACTIVATE);
-        if (GetDpiForWindow(readingHwnd_) == dpi) break;
+        if (GetDpiForWindow(readingHwnd_) == dpi) {
+            break;
+        }
     }
-    if (!IsWindowVisible(readingHwnd_)) ShowWindow(readingHwnd_, SW_SHOWNOACTIVATE);
+    if (!IsWindowVisible(readingHwnd_)) {
+        ShowWindow(readingHwnd_, SW_SHOWNOACTIVATE);
+    }
     InvalidateRect(readingHwnd_, nullptr, FALSE);
     UpdateWindow(readingHwnd_);
 }
 
 void CandidateUI::HideReading() {
-    if (readingHwnd_ && IsWindowVisible(readingHwnd_)) ShowWindow(readingHwnd_, SW_HIDE);
+    if (readingHwnd_ && IsWindowVisible(readingHwnd_)) {
+        ShowWindow(readingHwnd_, SW_HIDE);
+    }
 }
 
 void CandidateUI::RenderReading(HDC hdc) {
@@ -1376,7 +1563,9 @@ LRESULT CALLBACK CandidateUI::ReadingWndProc(HWND hwnd, UINT msg, WPARAM wParam,
     case WM_PAINT: {
         PAINTSTRUCT ps;
         BeginPaint(hwnd, &ps);
-        if (self) self->RenderReading(ps.hdc);
+        if (self) {
+            self->RenderReading(ps.hdc);
+        }
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -1384,14 +1573,18 @@ LRESULT CALLBACK CandidateUI::ReadingWndProc(HWND hwnd, UINT msg, WPARAM wParam,
         PostMessageW(hwnd, kRelayoutMessage, 0, 0);
         return 0;
     case kRelayoutMessage:
-        if (self && IsWindowVisible(hwnd)) self->UpdateReading();
+        if (self && IsWindowVisible(hwnd)) {
+            self->UpdateReading();
+        }
         return 0;
     case WM_ERASEBKGND:
         return 1;
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
     case WM_NCDESTROY:
-        if (self) self->readingHwnd_ = nullptr;
+        if (self) {
+            self->readingHwnd_ = nullptr;
+        }
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
         break;
     default:
@@ -1411,10 +1604,11 @@ LRESULT CALLBACK CandidateUI::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     case WM_PAINT: {
         PAINTSTRUCT ps;
         BeginPaint(hwnd, &ps);
-        if (self && self->options_.traditionalLook)
+        if (self && self->options_.traditionalLook) {
             self->RenderClassic(ps.hdc);
-        else if (self)
+        } else if (self) {
             self->Render();
+        }
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -1423,19 +1617,24 @@ LRESULT CALLBACK CandidateUI::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
     case WM_LBUTTONUP:
-        if (self && self->options_.traditionalLook)
+        if (self && self->options_.traditionalLook) {
             self->OnClickClassic({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
-        else if (self)
+        } else if (self) {
             self->OnClick({GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)});
+        }
         return 0;
     case WM_SIZE:
-        if (self && self->target_) self->target_->Resize(D2D1::SizeU(LOWORD(lParam), HIWORD(lParam)));
+        if (self && self->target_) {
+            self->target_->Resize(D2D1::SizeU(LOWORD(lParam), HIWORD(lParam)));
+        }
         return 0;
     case WM_DPICHANGED:
         PostMessageW(hwnd, kRelayoutMessage, 0, 0);
         return 0;
     case kRelayoutMessage:
-        if (self && IsWindowVisible(hwnd)) self->ShowWindowIfAllowed();
+        if (self && IsWindowVisible(hwnd)) {
+            self->ShowWindowIfAllowed();
+        }
         return 0;
     case WM_SETTINGCHANGE:
     case WM_THEMECHANGED:

@@ -37,19 +37,33 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         auto value = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
-        if (arg == "--table") table = value();
-        else if (arg == "--corpus") corpus = value();
-        else if (arg == "--out") outPath = value();
-        else if (arg == "--min-weight") options.minPhraseWeight = static_cast<uint32_t>(std::strtoul(value().c_str(), nullptr, 10));
-        else if (arg == "--max-chars") options.maxPhraseChars = std::strtoul(value().c_str(), nullptr, 10);
-        else if (arg == "--weight") weight = std::strtod(value().c_str(), nullptr);
-        else if (arg == "--text") texts.emplace_back(value(), weight);
-        else if (arg == "--min-pairs") options.minPairCount = std::strtod(value().c_str(), nullptr);
-        else if (arg == "--extra-words") extraWords = value();
-        else if (arg == "--extra-scale") options.extraWordScale = std::strtod(value().c_str(), nullptr);
-        else return Usage();
+        if (arg == "--table") {
+            table = value();
+        } else if (arg == "--corpus") {
+            corpus = value();
+        } else if (arg == "--out") {
+            outPath = value();
+        } else if (arg == "--min-weight") {
+            options.minPhraseWeight = static_cast<uint32_t>(std::strtoul(value().c_str(), nullptr, 10));
+        } else if (arg == "--max-chars") {
+            options.maxPhraseChars = std::strtoul(value().c_str(), nullptr, 10);
+        } else if (arg == "--weight") {
+            weight = std::strtod(value().c_str(), nullptr);
+        } else if (arg == "--text") {
+            texts.emplace_back(value(), weight);
+        } else if (arg == "--min-pairs") {
+            options.minPairCount = std::strtod(value().c_str(), nullptr);
+        } else if (arg == "--extra-words") {
+            extraWords = value();
+        } else if (arg == "--extra-scale") {
+            options.extraWordScale = std::strtod(value().c_str(), nullptr);
+        } else {
+            return Usage();
+        }
     }
-    if (table.empty() || outPath.empty()) return Usage();
+    if (table.empty() || outPath.empty()) {
+        return Usage();
+    }
 
     nova::DictBuilder builder;
     std::string error;

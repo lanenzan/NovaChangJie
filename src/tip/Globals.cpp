@@ -26,7 +26,9 @@ const GUID GUID_NovaCandidateUIElement = {
 std::wstring ModuleDirectory() {
     wchar_t path[MAX_PATH * 2];
     DWORD n = GetModuleFileNameW(g_hInstance, path, ARRAYSIZE(path));
-    if (n == 0 || n >= ARRAYSIZE(path)) return {};
+    if (n == 0 || n >= ARRAYSIZE(path)) {
+        return {};
+    }
     std::wstring dir(path, n);
     size_t slash = dir.find_last_of(L'\\');
     return slash == std::wstring::npos ? std::wstring() : dir.substr(0, slash + 1);
@@ -34,21 +36,29 @@ std::wstring ModuleDirectory() {
 
 std::wstring FindInstalledFile(const wchar_t* name) {
     std::wstring dir = ModuleDirectory();
-    if (dir.empty()) return {};
+    if (dir.empty()) {
+        return {};
+    }
     std::wstring candidate = dir + name;
-    if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) return candidate;
+    if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        return candidate;
+    }
     // One level up: <install>\x86\NovaChangJie.dll -> <install>\name
     size_t slash = dir.find_last_of(L'\\', dir.size() - 2);
     if (slash != std::wstring::npos) {
         candidate = dir.substr(0, slash + 1) + name;
-        if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) return candidate;
+        if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            return candidate;
+        }
     }
     return {};
 }
 
 void LaunchSettings(HWND owner, const wchar_t* args) {
     std::wstring exe = FindInstalledFile(L"ui\\NovaChangJieSettingsUI.exe");
-    if (exe.empty()) return;
+    if (exe.empty()) {
+        return;
+    }
     ShellExecuteW(owner, L"open", exe.c_str(), args, nullptr, SW_SHOWNORMAL);
 }
 

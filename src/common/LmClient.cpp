@@ -21,7 +21,9 @@ class Handle {
 public:
     explicit Handle(HANDLE h = nullptr) : h_(h) {}
     ~Handle() {
-        if (h_ && h_ != INVALID_HANDLE_VALUE) CloseHandle(h_);
+        if (h_ && h_ != INVALID_HANDLE_VALUE) {
+            CloseHandle(h_);
+        }
     }
     Handle(const Handle&) = delete;
     Handle& operator=(const Handle&) = delete;
@@ -35,11 +37,15 @@ private:
 // Overlapped read or write that gives up at `deadline` (GetTickCount64).
 bool Transfer(HANDLE pipe, bool write, void* data, DWORD size, DWORD* done, ULONGLONG deadline) {
     Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-    if (!event.valid()) return false;
+    if (!event.valid()) {
+        return false;
+    }
     OVERLAPPED ov = {};
     ov.hEvent = event.get();
     BOOL ok = write ? WriteFile(pipe, data, size, nullptr, &ov) : ReadFile(pipe, data, size, nullptr, &ov);
-    if (!ok && GetLastError() != ERROR_IO_PENDING) return false;
+    if (!ok && GetLastError() != ERROR_IO_PENDING) {
+        return false;
+    }
     ULONGLONG now = GetTickCount64();
     DWORD wait = now >= deadline ? 0 : static_cast<DWORD>(deadline - now);
     if (WaitForSingleObject(ov.hEvent, wait) != WAIT_OBJECT_0) {
@@ -53,17 +59,23 @@ bool Transfer(HANDLE pipe, bool write, void* data, DWORD size, DWORD* done, ULON
 // Whether this process runs with the user's ordinary rights.
 bool OrdinaryProcess() {
     HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        return false;
+    }
     Handle tokenHandle(token);
     DWORD size = 0, appContainer = 0;
     TOKEN_ELEVATION_TYPE elevation = TokenElevationTypeDefault;
-    if (!GetTokenInformation(token, TokenIsAppContainer, &appContainer, sizeof(appContainer), &size) || appContainer)
+    if (!GetTokenInformation(token, TokenIsAppContainer, &appContainer, sizeof(appContainer), &size) || appContainer) {
         return false;
+    }
     if (!GetTokenInformation(token, TokenElevationType, &elevation, sizeof(elevation), &size) ||
-        elevation == TokenElevationTypeFull)
+        elevation == TokenElevationTypeFull) {
         return false;
+    }
     alignas(TOKEN_MANDATORY_LABEL) BYTE buffer[64];
-    if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, sizeof(buffer), &size)) return false;
+    if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, sizeof(buffer), &size)) {
+        return false;
+    }
     PSID label = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(buffer)->Label.Sid;
     DWORD rid = *GetSidSubAuthority(label, *GetSidSubAuthorityCount(label) - 1);
     return rid == SECURITY_MANDATORY_MEDIUM_RID;
@@ -73,35 +85,53 @@ bool OrdinaryProcess() {
 
 bool CurrentUserSid(std::wstring* text, std::vector<BYTE>* sid) {
     HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        return false;
+    }
     Handle tokenHandle(token);
     DWORD size = 0;
     GetTokenInformation(token, TokenUser, nullptr, 0, &size);
     std::vector<BYTE> buffer(size);
-    if (size == 0 || !GetTokenInformation(token, TokenUser, buffer.data(), size, &size)) return false;
+    if (size == 0 || !GetTokenInformation(token, TokenUser, buffer.data(), size, &size)) {
+        return false;
+    }
     PSID user = reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid;
     wchar_t* str = nullptr;
-    if (!ConvertSidToStringSidW(user, &str)) return false;
-    if (text) *text = str;
+    if (!ConvertSidToStringSidW(user, &str)) {
+        return false;
+    }
+    if (text) {
+        *text = str;
+    }
     LocalFree(str);
-    if (sid) sid->assign(static_cast<BYTE*>(user), static_cast<BYTE*>(user) + GetLengthSid(user));
+    if (sid) {
+        sid->assign(static_cast<BYTE*>(user), static_cast<BYTE*>(user) + GetLengthSid(user));
+    }
     return true;
 }
 
 bool LmClient::Init() {
-    if (initialized_) return !pipeName_.empty();
+    if (initialized_) {
+        return !pipeName_.empty();
+    }
     initialized_ = true;
     std::wstring sid;
-    if (!CurrentUserSid(&sid, &userSid_)) return false;
+    if (!CurrentUserSid(&sid, &userSid_)) {
+        return false;
+    }
     pipeName_ = std::wstring(kLmPipePrefix) + sid;
     return true;
 }
 
 void LmClient::StartHelper() {
     ULONGLONG now = GetTickCount64();
-    if (helperPath_.empty() || now < startAfter_) return;
+    if (helperPath_.empty() || now < startAfter_) {
+        return;
+    }
     startAfter_ = now + kRestartMs;
-    if (GetFileAttributesW(helperPath_.c_str()) == INVALID_FILE_ATTRIBUTES || !OrdinaryProcess()) return;
+    if (GetFileAttributesW(helperPath_.c_str()) == INVALID_FILE_ATTRIBUTES || !OrdinaryProcess()) {
+        return;
+    }
     std::wstring dir = helperPath_.substr(0, helperPath_.find_last_of(L'\\') + 1);
     std::wstring cmd = L"\"" + helperPath_ + L"\"";
     STARTUPINFOW si = {sizeof(si)};
@@ -118,21 +148,28 @@ void LmClient::StartHelper() {
 }
 
 bool LmClient::Score(const std::vector<std::u16string>& sentences, std::vector<float>* logProbs) {
-    if (sentences.empty() || sentences.size() > kLmMaxSentences || !Init()) return false;
+    if (sentences.empty() || sentences.size() > kLmMaxSentences || !Init()) {
+        return false;
+    }
     ULONGLONG now = GetTickCount64();
-    if (now < retryAfter_) return false;
+    if (now < retryAfter_) {
+        return false;
+    }
     const ULONGLONG deadline = now + timeoutMs_;
 
     // Identification level only: a pipe server cannot act as this user.
     const DWORD flags = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
     const DWORD access = GENERIC_READ | GENERIC_WRITE | READ_CONTROL;
     HANDLE raw = CreateFileW(pipeName_.c_str(), access, 0, nullptr, OPEN_EXISTING, flags, nullptr);
-    if (raw == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY && WaitNamedPipeW(pipeName_.c_str(), 20))
+    if (raw == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY && WaitNamedPipeW(pipeName_.c_str(), 20)) {
         raw = CreateFileW(pipeName_.c_str(), access, 0, nullptr, OPEN_EXISTING, flags, nullptr);
+    }
     Handle pipe(raw);
     if (!pipe.valid()) {
         retryAfter_ = now + kRetryMissingMs;
-        if (GetLastError() == ERROR_FILE_NOT_FOUND) StartHelper();
+        if (GetLastError() == ERROR_FILE_NOT_FOUND) {
+            StartHelper();
+        }
         return false;
     }
 
@@ -143,7 +180,9 @@ bool LmClient::Score(const std::vector<std::u16string>& sentences, std::vector<f
     bool ours = GetSecurityInfo(pipe.get(), SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, nullptr, nullptr,
                                 nullptr, &sd) == ERROR_SUCCESS &&
                 owner && EqualSid(owner, userSid_.data());
-    if (sd) LocalFree(sd);
+    if (sd) {
+        LocalFree(sd);
+    }
     if (!ours) {
         retryAfter_ = now + kRetryForeignMs;
         return false;

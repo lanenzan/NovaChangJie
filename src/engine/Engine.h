@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Dictionary.h"
@@ -44,7 +45,12 @@ struct KeyInput {
 };
 
 struct Candidate {
-    enum class Kind { Char, Phrase, UserPhrase, Association };
+    enum class Kind {
+        Char,
+        Phrase,
+        UserPhrase,
+        Association
+    };
     std::u16string text;    // What is shown and inserted.
     std::u16string source;  // Traditional form used for learning / association.
     std::string code;       // Full code of the candidate.
@@ -85,7 +91,6 @@ public:
     static constexpr size_t kMaxQuickLetters = 2;  // 速成
     static constexpr size_t kMaxBuffer = 7;  // Letters plus '*' wildcards.
     static constexpr size_t kMaxSentence = 31;  // Longer sentences commit their start.
-    static constexpr char32_t kPrefixKey = '`';  // 多功能前導字元鍵
 
     void SetDictionary(const Dictionary* dict) { dict_ = dict; }
     void SetUserModel(UserModel* user) { user_ = user; }
@@ -115,6 +120,16 @@ public:
     // A half-typed code is dropped in sentence mode, and the sentence stays
     // open. Without sentence mode the typed letters are committed as text.
     EngineOutput SetChinese(bool on);
+    // Sentence mode: sends the text before the cursor and keeps the rest.
+    EngineOutput CommitBeforeCursor(int64_t now);
+    // Sentence mode: puts back the characters the last conversion changed, or
+    // with `before` false the new ones. Returns false if nothing was changed.
+    bool RestoreChanges(bool before);
+    // Those characters as (offset, length) in the CompositionText() whose code
+    // has `codeLength` UTF-16 units.
+    std::vector<std::pair<size_t, size_t>> ChangedRanges(size_t codeLength) const;
+    // 多功能前導字元鍵: ` or '.
+    char16_t PrefixChar() const { return options_.prefixKey == PrefixKey::Apostrophe ? u'\'' : u'`'; }
     void SetFullShape(bool on) { fullShape_ = on; }
     void SetChinesePunct(bool on) { chinesePunct_ = on; }
     // Private fields (e.g. an InPrivate browser window): nothing typed is learned.
@@ -223,7 +238,7 @@ private:
     // Puts text that is not a code where typing goes: into the sentence in
     // sentence mode, otherwise straight into the document.
     void TypeLiteral(std::u16string_view text, int64_t now, EngineOutput& out);
-    // ↑: changes the character at the cursor to its next choice.
+    // switchKey: changes the character at the cursor to its next choice.
     void SwitchCharacter();
     void Convert();
     // Words matching slots from `start` on (choices only, ignoring fixes).
@@ -241,6 +256,10 @@ private:
     // UTF-16 units of the converted text after the cursor.
     size_t LengthAfterCursor() const { return SentenceText().size() - CaretOffset(0); }
     void CommitLeading(size_t minSlots, int64_t now, EngineOutput& out);
+    // Sends the first `count` characters.
+    void CommitSlots(size_t count, int64_t now, EngineOutput& out);
+    // Keeps every character as shown, whatever its neighbours become.
+    void FixCharacters();
     void ClearSentence();
     // Learns the first `count` words of the conversion and their pairs.
     void RecordSegments(size_t count, int64_t now);
@@ -268,8 +287,14 @@ private:
     size_t exactCount_ = 0;  // Candidates matching the full code exactly.
     size_t selection_ = 0;
 
-    // 多功能前導字元鍵: ` then U (Unicode), B (Big5), P (捷徑) or punctuation.
-    enum class Prefix { None, Menu, Unicode, Big5, Shortcut };
+    // 多功能前導字元鍵: the prefix key, then U (Unicode), B (Big5), P (捷徑) or punctuation.
+    enum class Prefix {
+        None,
+        Menu,
+        Unicode,
+        Big5,
+        Shortcut
+    };
     void EnterPrefix(Prefix mode);
     void LeavePrefix();  // Keeps the sentence.
     void RecomputePrefix();
@@ -282,6 +307,11 @@ private:
     std::vector<std::u16string> converted_;  // Chosen character per slot.
     std::vector<Segment> segments_;          // Words of the best conversion.
     std::vector<Alternative> alternatives_;
+    struct Change {
+        size_t slot = 0;
+        std::u16string before, after;
+    };
+    std::vector<Change> changes_;            // Made by converting the last typed character.
     size_t cursor_ = 0;                      // Insertion point, 0..slots_.size().
     bool selecting_ = false;                 // List of choices at a slot is open.
     size_t selectPos_ = 0;

@@ -32,8 +32,9 @@ enum MenuId : UINT {
 bool TaskbarIsLight() {
     DWORD value = 0, size = sizeof(value);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                     L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS)
+                     L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS) {
         return value != 0;
+    }
     return false;
 }
 
@@ -79,7 +80,9 @@ float TickCoverage(int x, int y, int size) {
 bool LoadIconPixels(UINT id, int size, void* bits) {
     HICON icon = static_cast<HICON>(
         LoadImageW(g_hInstance, MAKEINTRESOURCEW(id), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
-    if (!icon) return false;
+    if (!icon) {
+        return false;
+    }
     ICONINFO ii = {};
     bool ok = false;
     if (GetIconInfo(icon, &ii)) {
@@ -93,8 +96,12 @@ bool LoadIconPixels(UINT id, int size, void* bits) {
         HDC screen = GetDC(nullptr);
         ok = ii.hbmColor && GetDIBits(screen, ii.hbmColor, 0, size, bits, &bi, DIB_RGB_COLORS) == size;
         ReleaseDC(nullptr, screen);
-        if (ii.hbmColor) DeleteObject(ii.hbmColor);
-        if (ii.hbmMask) DeleteObject(ii.hbmMask);
+        if (ii.hbmColor) {
+            DeleteObject(ii.hbmColor);
+        }
+        if (ii.hbmMask) {
+            DeleteObject(ii.hbmMask);
+        }
     }
     DestroyIcon(icon);
     return ok;
@@ -105,9 +112,13 @@ bool LoadIconPixels(UINT id, int size, void* bits) {
 HICON CreateModeIcon(UINT glyphId, bool fullMoon, COLORREF color) {
     UINT dpi = GetDpiForSystem();
     int size = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
-    if (size <= 0) size = 16;
+    if (size <= 0) {
+        size = 16;
+    }
     std::vector<BYTE> glyph(static_cast<size_t>(size) * size * 4);
-    if (!LoadIconPixels(glyphId, size, glyph.data())) return nullptr;
+    if (!LoadIconPixels(glyphId, size, glyph.data())) {
+        return nullptr;
+    }
 
     BITMAPINFO bi = {};
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -120,7 +131,9 @@ HICON CreateModeIcon(UINT glyphId, bool fullMoon, COLORREF color) {
     HDC screen = GetDC(nullptr);
     HBITMAP color32 = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
     ReleaseDC(nullptr, screen);
-    if (!color32 || !bits) return nullptr;
+    if (!color32 || !bits) {
+        return nullptr;
+    }
 
     // The glyph is centred with this margin: move it into the lower-left corner,
     // leaving the top-right one for the moon.
@@ -134,7 +147,9 @@ HICON CreateModeIcon(UINT glyphId, bool fullMoon, COLORREF color) {
             const int gx = x + margin, gy = y - margin;
             float glyphA = gx < size && gy >= 0 ? glyph[(static_cast<size_t>(gy) * size + gx) * 4 + 3] / 255.0f : 0.0f;
             float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-            if (dx * dx + dy * dy < gap * gap) glyphA = 0;
+            if (dx * dx + dy * dy < gap * gap) {
+                glyphA = 0;
+            }
             float a = std::max(glyphA, MoonCoverage(x, y, cx, cy, r, fullMoon));
             BYTE alpha = static_cast<BYTE>(a * 255.0f + 0.5f);
             // Premultiplied colour, as icons expect.
@@ -158,7 +173,12 @@ HICON CreateModeIcon(UINT glyphId, bool fullMoon, COLORREF color) {
 
 // What a menu icon shows: an icon from this DLL, a symbol from the Windows icon
 // font, the full moon that the taskbar icon uses for 全形, or a tick.
-enum class MenuIconKind { Resource, Symbol, Moon, Tick };
+enum class MenuIconKind {
+    Resource,
+    Symbol,
+    Moon,
+    Tick
+};
 
 // The Windows 11 icon font, or its Windows 10 predecessor. The symbols used
 // here have the same code points in both.
@@ -190,7 +210,9 @@ HBITMAP CreateMenuBitmap(MenuIconKind kind, UINT value, int size, COLORREF color
     bi.bmiHeader.biCompression = BI_RGB;
     void* bits = nullptr;
     HBITMAP bitmap = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!bitmap || !bits) return nullptr;
+    if (!bitmap || !bits) {
+        return nullptr;
+    }
     std::memset(bits, 0, static_cast<size_t>(size) * size * 4);
 
     if (kind == MenuIconKind::Resource && !LoadIconPixels(value, size, bits)) {
@@ -222,13 +244,14 @@ HBITMAP CreateMenuBitmap(MenuIconKind kind, UINT value, int size, COLORREF color
     for (int y = 0; y < size; ++y) {
         for (int x = 0; x < size; ++x, px += 4) {
             int alpha = px[2];  // White-on-black coverage of the symbol.
-            if (kind == MenuIconKind::Moon)
+            if (kind == MenuIconKind::Moon) {
                 alpha = static_cast<int>(
                     MoonCoverage(x, y, size / 2.0f, size / 2.0f, size * 0.38f, true) * 255.0f + 0.5f);
-            else if (kind == MenuIconKind::Tick)
+            } else if (kind == MenuIconKind::Tick) {
                 alpha = static_cast<int>(TickCoverage(x, y, size) * 255.0f + 0.5f);
-            else if (kind == MenuIconKind::Resource)
+            } else if (kind == MenuIconKind::Resource) {
                 alpha = px[3];
+            }
             px[0] = static_cast<BYTE>(GetBValue(color) * alpha / 255);
             px[1] = static_cast<BYTE>(GetGValue(color) * alpha / 255);
             px[2] = static_cast<BYTE>(GetRValue(color) * alpha / 255);
@@ -241,9 +264,11 @@ HBITMAP CreateMenuBitmap(MenuIconKind kind, UINT value, int size, COLORREF color
 // The image of a menu item, for MENUITEMINFO::hbmpItem: a column that holds a
 // tick when `checked`, then the icon. Windows does not draw its own tick beside
 // an image (it only shades the image, which is invisible in the Windows 11
-// theme). The caller deletes it after the menu is destroyed.
+// theme). Tools that restyle menus (StartAllBack) start the text right at the
+// end of the image, so that has a margin. The caller deletes it after the menu is
+// destroyed.
 HBITMAP CreateMenuImage(MenuIconKind kind, UINT value, bool checked, int size, COLORREF color) {
-    const int left = size + size / 2, width = left + size;
+    const int left = size + size / 4, width = left + size + size * 3 / 8;
     BITMAPINFO bi = {};
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bi.bmiHeader.biWidth = width;
@@ -253,18 +278,26 @@ HBITMAP CreateMenuImage(MenuIconKind kind, UINT value, bool checked, int size, C
     bi.bmiHeader.biCompression = BI_RGB;
     void* bits = nullptr;
     HBITMAP image = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!image || !bits) return nullptr;
+    if (!image || !bits) {
+        return nullptr;
+    }
     std::memset(bits, 0, static_cast<size_t>(width) * size * 4);
     auto put = [&](HBITMAP part, int x) {
         DIBSECTION ds = {};
-        if (part && GetObjectW(part, sizeof(ds), &ds) && ds.dsBm.bmBits)
-            for (int y = 0; y < size; ++y)
+        if (part && GetObjectW(part, sizeof(ds), &ds) && ds.dsBm.bmBits) {
+            for (int y = 0; y < size; ++y) {
                 std::memcpy(static_cast<BYTE*>(bits) + (static_cast<size_t>(y) * width + x) * 4,
                             static_cast<const BYTE*>(ds.dsBm.bmBits) + static_cast<size_t>(y) * size * 4,
                             static_cast<size_t>(size) * 4);
-        if (part) DeleteObject(part);
+            }
+        }
+        if (part) {
+            DeleteObject(part);
+        }
     };
-    if (checked) put(CreateMenuBitmap(MenuIconKind::Tick, 0, size, color), 0);
+    if (checked) {
+        put(CreateMenuBitmap(MenuIconKind::Tick, 0, size, color), 0);
+    }
     put(CreateMenuBitmap(kind, value, size, color), left);
     return image;
 }
@@ -272,7 +305,9 @@ HBITMAP CreateMenuImage(MenuIconKind kind, UINT value, bool checked, int size, C
 // Gives an image from CreateMenuImage another colour.
 void RecolorMenuImage(HBITMAP image, COLORREF color) {
     DIBSECTION ds = {};
-    if (!GetObjectW(image, sizeof(ds), &ds) || !ds.dsBm.bmBits) return;
+    if (!GetObjectW(image, sizeof(ds), &ds) || !ds.dsBm.bmBits) {
+        return;
+    }
     GdiFlush();
     auto* px = static_cast<BYTE*>(ds.dsBm.bmBits);
     for (LONG i = 0; i < ds.dsBm.bmWidth * ds.dsBm.bmHeight; ++i, px += 4) {
@@ -284,6 +319,7 @@ void RecolorMenuImage(HBITMAP image, COLORREF color) {
 
 // The menu that is open, as the menu owner's GWLP_USERDATA.
 struct OpenMenu {
+    HMENU menu = nullptr;
     std::vector<HBITMAP> images;   // The menu does not own them.
     std::vector<HBITMAP> enabled;  // Those of items that are not greyed.
     bool colored = false;
@@ -294,11 +330,19 @@ struct OpenMenu {
 // tell: look at the menu once it is open. It paints itself into a bitmap for
 // that, as the pixels of its window cannot be read. (Drawing the images on
 // demand, HBMMENU_CALLBACK, would lose the theme of the whole menu.)
-void MatchMenuBackground(OpenMenu& open, HWND menuWindow) {
+// What counts is the text, not the background: a translucent menu, as
+// StartAllBack makes them, paints a black background even when it looks light.
+void MatchMenuText(OpenMenu& open, HWND menuWindow) {
     HIGHCONTRASTW hc = {sizeof(hc)};
-    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON)) return;
-    RECT rc = {};
+    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON)) {
+        return;
+    }
+    RECT rc = {}, item = {};
     GetClientRect(menuWindow, &rc);
+    if (!GetMenuItemRect(nullptr, open.menu, 0, &item)) {
+        return;  // Never greyed.
+    }
+    MapWindowPoints(nullptr, menuWindow, reinterpret_cast<POINT*>(&item), 2);
     HDC screen = GetDC(nullptr);
     HDC dc = CreateCompatibleDC(screen);
     HBITMAP bitmap = CreateCompatibleBitmap(screen, std::max(1L, rc.right), std::max(1L, rc.bottom));
@@ -306,14 +350,49 @@ void MatchMenuBackground(OpenMenu& open, HWND menuWindow) {
     HGDIOBJ old = SelectObject(dc, bitmap);
     PatBlt(dc, 0, 0, rc.right, rc.bottom, WHITENESS);  // Taken as light if nothing is painted.
     SendMessageW(menuWindow, WM_PRINT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
-    const COLORREF back = GetPixel(dc, 2, rc.bottom / 2);  // Left of the images.
+    auto brightness = [&](int x, int y) {
+        const COLORREF c = GetPixel(dc, x, y);
+        return c == CLR_INVALID ? 255 : (GetRValue(c) * 299 + GetGValue(c) * 587 + GetBValue(c) * 114) / 1000;
+    };
+    const int back = brightness(2, rc.bottom / 2);  // Left of the images.
+    int light = 0;  // Pixels of the item that are clearly lighter: light text.
+    for (int y = item.top + 2; y < item.bottom - 2; ++y) {
+        for (int x = item.left + 4; x < item.right - 4; ++x) {
+            light += brightness(x, y) > back + 80;
+        }
+    }
     SelectObject(dc, old);
     DeleteObject(bitmap);
     DeleteDC(dc);
-    if (back == CLR_INVALID) return;
-    if ((GetRValue(back) * 299 + GetGValue(back) * 587 + GetBValue(back) * 114) / 1000 >= 128) return;
-    for (HBITMAP image : open.enabled) RecolorMenuImage(image, RGB(255, 255, 255));
+    // Such tools also draw their own tick, over the images: keep only ours.
+    const bool restyled = back == 0;  // The dark menus of Windows are grey.
+    if (restyled) {
+        for (int i = GetMenuItemCount(open.menu); i-- > 0;) {
+            CheckMenuItem(open.menu, i, MF_BYPOSITION | MF_UNCHECKED);
+        }
+    }
+    if (light >= 20) {
+        for (HBITMAP image : open.enabled) {
+            RecolorMenuImage(image, RGB(255, 255, 255));
+        }
+    } else if (!restyled) {
+        return;
+    }
     RedrawWindow(menuWindow, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+}
+
+// Makes `hwnd` the foreground window. Windows refuses that to a process that did
+// not get the last input, as when the classic taskbar of StartAllBack got the
+// click. A mouse input that does nothing makes this process the last one.
+void TakeForeground(HWND hwnd) {
+    SetForegroundWindow(hwnd);
+    if (GetForegroundWindow() == hwnd) {
+        return;
+    }
+    INPUT nothing = {};
+    nothing.type = INPUT_MOUSE;
+    SendInput(1, &nothing, sizeof(nothing));
+    SetForegroundWindow(hwnd);
 }
 
 LRESULT CALLBACK MenuOwnerProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -321,7 +400,7 @@ LRESULT CALLBACK MenuOwnerProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         auto* open = reinterpret_cast<OpenMenu*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         if (open && !open->colored) {
             open->colored = true;
-            MatchMenuBackground(*open, reinterpret_cast<HWND>(lParam));
+            MatchMenuText(*open, reinterpret_cast<HWND>(lParam));
         }
         return 0;
     }
@@ -333,7 +412,9 @@ LRESULT CALLBACK MenuOwnerProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 LangBarButton::LangBarButton(TextService* owner) : owner_(owner) { DllAddRef(); }
 
 LangBarButton::~LangBarButton() {
-    if (menuOwner_) DestroyWindow(menuOwner_);
+    if (menuOwner_) {
+        DestroyWindow(menuOwner_);
+    }
     DllRelease();
 }
 
@@ -347,17 +428,24 @@ void LangBarButton::Detach() {
 }
 
 void LangBarButton::Update() {
-    if (sink_) sink_->OnUpdate(TF_LBI_ICON | TF_LBI_TEXT | TF_LBI_TOOLTIP);
+    if (sink_) {
+        sink_->OnUpdate(TF_LBI_ICON | TF_LBI_TEXT | TF_LBI_TOOLTIP);
+    }
 }
 
 STDMETHODIMP LangBarButton::QueryInterface(REFIID riid, void** ppv) {
-    if (!ppv) return E_INVALIDARG;
+    if (!ppv) {
+        return E_INVALIDARG;
+    }
     *ppv = nullptr;
-    if (riid == IID_IUnknown || riid == IID_ITfLangBarItem || riid == IID_ITfLangBarItemButton)
+    if (riid == IID_IUnknown || riid == IID_ITfLangBarItem || riid == IID_ITfLangBarItemButton) {
         *ppv = static_cast<ITfLangBarItemButton*>(this);
-    else if (riid == IID_ITfSource)
+    } else if (riid == IID_ITfSource) {
         *ppv = static_cast<ITfSource*>(this);
-    if (!*ppv) return E_NOINTERFACE;
+    }
+    if (!*ppv) {
+        return E_NOINTERFACE;
+    }
     AddRef();
     return S_OK;
 }
@@ -366,15 +454,21 @@ STDMETHODIMP_(ULONG) LangBarButton::AddRef() { return ++refs_; }
 
 STDMETHODIMP_(ULONG) LangBarButton::Release() {
     ULONG r = --refs_;
-    if (r == 0) delete this;
+    if (r == 0) {
+        delete this;
+    }
     return r;
 }
 
 // 中 (or 简 for simplified output) in Chinese mode, 英 in English mode.
 const wchar_t* LangBarButton::ModeGlyph() const {
-    if (!owner_) return L"中";
+    if (!owner_) {
+        return L"中";
+    }
     const Engine& e = owner_->GetEngine();
-    if (!e.Chinese()) return L"英";
+    if (!e.Chinese()) {
+        return L"英";
+    }
     return e.GetOptions().outputSimplified ? L"简" : L"中";
 }
 
@@ -382,7 +476,9 @@ const wchar_t* LangBarButton::ModeGlyph() const {
 bool LangBarButton::FullMoon() const { return owner_ && owner_->GetEngine().FullShape(); }
 
 STDMETHODIMP LangBarButton::GetInfo(TF_LANGBARITEMINFO* pInfo) {
-    if (!pInfo) return E_INVALIDARG;
+    if (!pInfo) {
+        return E_INVALIDARG;
+    }
     pInfo->clsidService = CLSID_NovaTextService;
     pInfo->guidItem = GUID_LBI_INPUTMODE;
     pInfo->dwStyle = TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_SHOWNINTRAY;
@@ -392,7 +488,9 @@ STDMETHODIMP LangBarButton::GetInfo(TF_LANGBARITEMINFO* pInfo) {
 }
 
 STDMETHODIMP LangBarButton::GetStatus(DWORD* pdwStatus) {
-    if (!pdwStatus) return E_INVALIDARG;
+    if (!pdwStatus) {
+        return E_INVALIDARG;
+    }
     *pdwStatus = 0;
     return S_OK;
 }
@@ -400,11 +498,14 @@ STDMETHODIMP LangBarButton::GetStatus(DWORD* pdwStatus) {
 STDMETHODIMP LangBarButton::Show(BOOL) { return E_NOTIMPL; }
 
 STDMETHODIMP LangBarButton::GetTooltipString(BSTR* pbstrToolTip) {
-    if (!pbstrToolTip) return E_INVALIDARG;
+    if (!pbstrToolTip) {
+        return E_INVALIDARG;
+    }
     std::wstring tip = owner_ && owner_->IsQuick() ? std::wstring(kQuickServiceName) + L" - " : std::wstring(kServiceName) + L" - ";
     if (owner_) {
         const Engine& e = owner_->GetEngine();
-        tip += !e.Chinese() ? L"英文" : e.GetOptions().outputSimplified ? L"簡體中文" : L"正體中文";
+        tip += !e.Chinese() ? L"英文" : e.GetOptions().outputSimplified ? L"簡體中文"
+                                                                        : L"正體中文";
         tip += FullMoon() ? L" / 全形" : L" / 半形";
         tip += e.ChinesePunct() ? L" / 中文標點" : L" / 英文標點";
     }
@@ -413,12 +514,15 @@ STDMETHODIMP LangBarButton::GetTooltipString(BSTR* pbstrToolTip) {
 }
 
 STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT pt, const RECT*) {
-    if (!owner_) return S_OK;
+    if (!owner_) {
+        return S_OK;
+    }
     ComPtr<LangBarButton> keep(this);
-    if (click == TF_LBI_CLK_LEFT)
+    if (click == TF_LBI_CLK_LEFT) {
         owner_->ToggleChinese();
-    else if (click == TF_LBI_CLK_RIGHT)
+    } else if (click == TF_LBI_CLK_RIGHT) {
         OpenMenuAt(pt);
+    }
     return S_OK;
 }
 
@@ -429,24 +533,35 @@ STDMETHODIMP LangBarButton::OnMenuSelect(UINT wID) {
 }
 
 STDMETHODIMP LangBarButton::GetIcon(HICON* phIcon) {
-    if (!phIcon) return E_INVALIDARG;
+    if (!phIcon) {
+        return E_INVALIDARG;
+    }
     COLORREF color = TaskbarIsLight() ? RGB(0, 0, 0) : RGB(255, 255, 255);
     const wchar_t* glyph = ModeGlyph();
-    *phIcon = CreateModeIcon(glyph[0] == L'英' ? IDI_MODE_ENGLISH : glyph[0] == L'简' ? IDI_MODE_SIMPLIFIED : IDI_MODE_CHINESE,
+    *phIcon = CreateModeIcon(glyph[0] == L'英' ? IDI_MODE_ENGLISH : glyph[0] == L'简' ? IDI_MODE_SIMPLIFIED
+                                                                                      : IDI_MODE_CHINESE,
                              FullMoon(), color);  // Caller destroys it.
     return *phIcon ? S_OK : E_FAIL;
 }
 
 STDMETHODIMP LangBarButton::GetText(BSTR* pbstrText) {
-    if (!pbstrText) return E_INVALIDARG;
+    if (!pbstrText) {
+        return E_INVALIDARG;
+    }
     *pbstrText = SysAllocString(ModeGlyph());
     return *pbstrText ? S_OK : E_OUTOFMEMORY;
 }
 
 STDMETHODIMP LangBarButton::AdviseSink(REFIID riid, IUnknown* punk, DWORD* pdwCookie) {
-    if (!punk || !pdwCookie) return E_INVALIDARG;
-    if (riid != IID_ITfLangBarItemSink) return CONNECT_E_CANNOTCONNECT;
-    if (sink_) return CONNECT_E_ADVISELIMIT;
+    if (!punk || !pdwCookie) {
+        return E_INVALIDARG;
+    }
+    if (riid != IID_ITfLangBarItemSink) {
+        return CONNECT_E_CANNOTCONNECT;
+    }
+    if (sink_) {
+        return CONNECT_E_ADVISELIMIT;
+    }
     if (FAILED(punk->QueryInterface(IID_PPV_ARGS(&sink_)))) {
         sink_.Reset();
         return E_NOINTERFACE;
@@ -456,35 +571,45 @@ STDMETHODIMP LangBarButton::AdviseSink(REFIID riid, IUnknown* punk, DWORD* pdwCo
 }
 
 STDMETHODIMP LangBarButton::UnadviseSink(DWORD dwCookie) {
-    if (dwCookie != kSinkCookie || !sink_) return CONNECT_E_NOCONNECTION;
+    if (dwCookie != kSinkCookie || !sink_) {
+        return CONNECT_E_NOCONNECTION;
+    }
     sink_.Reset();
     return S_OK;
 }
 
 void LangBarButton::OpenMenuAt(POINT pt) {
-    if (!EnsureMenuOwner()) return;
-    if (!owner_->GetEngine().IsComposing()) {
-        ShowMenu(pt);
+    if (!EnsureMenuOwner()) {
         return;
     }
     // An IMM32 application gets the finished sentence through messages, which
     // go to the window with the focus: let them arrive before the menu takes
-    // it. A timer fires only when no other message is waiting.
-    owner_->FinishComposition();
+    // it. A timer fires only when no other message is waiting. Wait even when
+    // nothing is being composed: if the click took the focus from the text
+    // field, the sentence was finished just now.
+    if (owner_->GetEngine().IsComposing()) {
+        owner_->FinishComposition();
+    }
     menuPoint_ = pt;
     SetPropW(menuOwner_, kButtonProp, this);
-    if (!SetTimer(menuOwner_, kMenuTimer, USER_TIMER_MINIMUM, OnMenuTimer)) ShowMenu(pt);
+    if (!SetTimer(menuOwner_, kMenuTimer, USER_TIMER_MINIMUM, OnMenuTimer)) {
+        ShowMenu(pt);
+    }
 }
 
 void CALLBACK LangBarButton::OnMenuTimer(HWND hwnd, UINT, UINT_PTR id, DWORD) {
     KillTimer(hwnd, id);
     // The button destroys the window when it goes away.
     ComPtr<LangBarButton> button(static_cast<LangBarButton*>(RemovePropW(hwnd, kButtonProp)));
-    if (button) button->ShowMenu(button->menuPoint_);
+    if (button) {
+        button->ShowMenu(button->menuPoint_);
+    }
 }
 
 bool LangBarButton::EnsureMenuOwner() {
-    if (!owner_) return false;
+    if (!owner_) {
+        return false;
+    }
     if (!menuOwner_) {
         WNDCLASSEXW wc = {sizeof(wc)};
         wc.lpfnWndProc = DefWindowProcW;
@@ -493,7 +618,9 @@ bool LangBarButton::EnsureMenuOwner() {
         RegisterClassExW(&wc);  // Fails harmlessly if already registered.
         menuOwner_ = CreateWindowExW(WS_EX_TOOLWINDOW, kMenuOwnerClass, L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
                                      g_hInstance, nullptr);
-        if (!menuOwner_) return false;
+        if (!menuOwner_) {
+            return false;
+        }
         // Not in the class, which outlives this DLL in the process.
         SetWindowLongPtrW(menuOwner_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(MenuOwnerProc));
     }
@@ -501,12 +628,15 @@ bool LangBarButton::EnsureMenuOwner() {
 }
 
 void LangBarButton::ShowMenu(POINT pt) {
-    if (!EnsureMenuOwner()) return;
+    if (!EnsureMenuOwner()) {
+        return;
+    }
     const Engine& e = owner_->GetEngine();
     const bool secure = owner_->IsSecureMode();
     HMENU menu = CreatePopupMenu();
     const int iconSize = std::max(16, GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(menuOwner_)));
     OpenMenu open;
+    open.menu = menu;
     auto add = [&](UINT id, const wchar_t* text, MenuIconKind kind, UINT icon, bool checked,
                    bool enabled = true) {
         AppendMenuW(menu, MF_STRING | (checked ? MF_CHECKED : 0) | (enabled ? 0 : MF_GRAYED), id, text);
@@ -514,9 +644,13 @@ void LangBarButton::ShowMenu(POINT pt) {
         mii.fMask = MIIM_BITMAP;
         mii.hbmpItem = CreateMenuImage(kind, icon, checked, iconSize,
                                        GetSysColor(enabled ? COLOR_MENUTEXT : COLOR_GRAYTEXT));
-        if (!mii.hbmpItem) return;
+        if (!mii.hbmpItem) {
+            return;
+        }
         open.images.push_back(mii.hbmpItem);
-        if (enabled) open.enabled.push_back(mii.hbmpItem);
+        if (enabled) {
+            open.enabled.push_back(mii.hbmpItem);
+        }
         SetMenuItemInfoW(menu, id, FALSE, &mii);
     };
     add(kCmdChinese, L"中文輸入\tShift", MenuIconKind::Resource, IDI_MODE_CHINESE, e.Chinese());
@@ -529,34 +663,59 @@ void LangBarButton::ShowMenu(POINT pt) {
     add(kCmdSettings, L"設定…", MenuIconKind::Symbol, 0xE713, false, !secure);
     const HWND app = owner_->DocumentWindow();  // Before the menu takes the focus.
     SetWindowLongPtrW(menuOwner_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&open));
-    SetForegroundWindow(menuOwner_);
-    // For MatchMenuBackground: no TPM_NONOTIFY, which could hold back
+    const HWND before = GetForegroundWindow();  // The application or the taskbar.
+    TakeForeground(menuOwner_);
+    // For MatchMenuText: no TPM_NONOTIFY, which could hold back
     // WM_ENTERIDLE, and no fading in, which would paint over the new colour.
-    UINT cmd = static_cast<UINT>(TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN |
-                                                            TPM_NOANIMATION,
+    UINT cmd = static_cast<UINT>(TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_NOANIMATION,
                                                   pt.x, pt.y, menuOwner_, nullptr));
     DestroyMenu(menu);
-    for (HBITMAP image : open.images) DeleteObject(image);
-    if (!menuOwner_) return;  // Detached while the menu was open.
+    for (HBITMAP image : open.images) {
+        DeleteObject(image);
+    }
+    if (!menuOwner_) {
+        return;  // Detached while the menu was open.
+    }
     SetWindowLongPtrW(menuOwner_, GWLP_USERDATA, 0);
     PostMessageW(menuOwner_, WM_NULL, 0, 0);
     // Give the focus back to the application, or what is typed next goes to the
-    // hidden menu owner. Not if the user has clicked another window meanwhile.
-    if (app && GetForegroundWindow() == menuOwner_) SetForegroundWindow(app);
+    // hidden menu owner or the taskbar. Not if the user has clicked another
+    // window meanwhile.
+    const HWND front = GetForegroundWindow();
+    if (app && front != app && (front == menuOwner_ || front == before)) {
+        TakeForeground(app);
+    }
     RunCommand(cmd);
 }
 
 void LangBarButton::RunCommand(UINT id) {
-    if (!owner_) return;
+    if (!owner_) {
+        return;
+    }
     switch (id) {
-    case kCmdChinese: owner_->ToggleChinese(); break;
-    case kCmdFullShape: owner_->ToggleFullShape(); break;
-    case kCmdPunct: owner_->ToggleChinesePunct(); break;
-    case kCmdSimplified: owner_->ToggleSimplified(); break;
-    case kCmdInputPad: owner_->OpenInputPad(); break;
-    case kCmdUserPhrases: owner_->OpenUserPhrases(); break;
-    case kCmdSettings: owner_->OpenSettings(); break;
-    default: break;
+    case kCmdChinese:
+        owner_->ToggleChinese();
+        break;
+    case kCmdFullShape:
+        owner_->ToggleFullShape();
+        break;
+    case kCmdPunct:
+        owner_->ToggleChinesePunct();
+        break;
+    case kCmdSimplified:
+        owner_->ToggleSimplified();
+        break;
+    case kCmdInputPad:
+        owner_->OpenInputPad();
+        break;
+    case kCmdUserPhrases:
+        owner_->OpenUserPhrases();
+        break;
+    case kCmdSettings:
+        owner_->OpenSettings();
+        break;
+    default:
+        break;
     }
 }
 

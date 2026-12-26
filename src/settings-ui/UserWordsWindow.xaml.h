@@ -52,7 +52,10 @@ struct UserWordsWindow : UserWordsWindowT<UserWordsWindow> {
                           Microsoft::UI::Xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
 
 private:
-    enum class View { User, Learned };
+    enum class View {
+        User,
+        Learned
+    };
 
     std::vector<nova::UserWord>& Current() { return view_ == View::User ? user_ : learned_; }
     std::vector<int> SelectedWords();
