@@ -249,6 +249,17 @@ void TestOverflowAndPunctuation(const Dictionary& d) {
     CHECK(out.commit == u"“");
     out = e.Process(Ch('"'), 1);
     CHECK(out.commit == u"”");
+
+    o.autoCommitUnique = true;
+    Engine both = MakeEngine(d, user, o);
+    for (char c : std::string("grmb")) {
+        both.Process(Letter(c), 1);
+    }
+    both.Process(Ch('*'), 1);  // Not unique: a wildcard code is never sent by itself.
+    both.Process(Letter('c'), 1);
+    CHECK(both.HasCandidates());
+    out = both.Process(Letter('l'), 1);  // Overflow sends 頡, then 中 is the only match.
+    CHECK(out.commit == u"頡中");
 }
 
 void TestModes(const Dictionary& d) {
@@ -319,6 +330,65 @@ void TestAssociationAndLearning(const Dictionary& d) {
 }
 
 // PageUp/PageDown turn the pages of the suggested next words.
+void TestSentenceModeOff(const Dictionary& d) {
+    // Turning sentence mode off in the middle of a sentence.
+    UserModel user;
+    Options o = Base();
+    Engine e = MakeEngine(d, user, o, true);
+    e.Process(Letter('a'), 1);
+    e.Process(Special(Key::Space), 1);
+    CHECK(e.IsComposing() && e.Buffer().empty());
+    o.sentenceMode = false;
+    e.SetOptions(o);
+    CHECK(!e.IsComposing());
+    CHECK(!e.Process(Special(Key::Backspace), 1).consumed);
+}
+
+// Prefers one sentence by `lead`, in log-probability.
+struct LeadScorer : SentenceScorer {
+    std::u16string favourite;
+    float lead = 0;
+    int prepared = 0;
+    void Prepare() override { ++prepared; }
+    bool Score(const std::vector<std::u16string>& sentences, std::vector<float>* logProbs) override {
+        logProbs->clear();
+        for (const std::u16string& s : sentences) {
+            logProbs->push_back(s == favourite ? lead : 0.0f);
+        }
+        return true;
+    }
+};
+
+void TestNeuralWeight(const Dictionary& d) {
+    // The neural model counts more in Quick than in ChangJie: a lead as large
+    // as the gap between the best two sentences only turns them round in Quick.
+    for (bool quick : {false, true}) {
+        UserModel user;
+        Options o = Base();
+        o.quick = quick;
+        Engine e = MakeEngine(d, user, o, true);
+        e.Process(Letter('a'), 1);
+        e.Process(Special(Key::Space), 1);
+        CHECK(e.Alternatives().size() >= 2);
+        const std::u16string best = e.Alternatives()[0].text;
+        LeadScorer scorer;
+        scorer.favourite = e.Alternatives()[1].text;
+        scorer.lead = static_cast<float>(e.Alternatives()[0].score - e.Alternatives()[1].score);
+        CHECK(scorer.lead > 0);
+        e.Reset();
+        e.SetSentenceScorer(&scorer);
+        e.Process(Letter('a'), 1);
+        e.Process(Special(Key::Space), 1);
+        CHECK(e.SentenceText() == (quick ? scorer.favourite : best));
+        CHECK(scorer.prepared == 1);  // Once, at the first key of the sentence.
+        e.Process(Letter('l'), 1);
+        CHECK(scorer.prepared == 1);
+        e.Reset();
+        e.WouldConsume(Letter('a'));  // Only a question.
+        CHECK(scorer.prepared == 1);
+    }
+}
+
 void TestAssociationPages() {
     DictBuilder b;
     AddSampleEntries(b);
@@ -1153,6 +1223,8 @@ int main() {
     TestOverflowAndPunctuation(dict);
     TestModes(dict);
     TestAssociationAndLearning(dict);
+    TestSentenceModeOff(dict);
+    TestNeuralWeight(dict);
     TestAssociationPages();
     TestUserPhrases(dict);
     TestSentenceMode(dict);

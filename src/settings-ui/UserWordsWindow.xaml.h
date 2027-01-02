@@ -73,7 +73,12 @@ private:
     void ShowStatus(hstring const& message, Microsoft::UI::Xaml::Controls::InfoBarSeverity severity);
     bool Cj3() const { return cj3_; }
 
+    // Reads the 字根 in the background; the list shows them when they are there.
+    fire_and_forget LoadCodes();
+
     nova::CodeTable table_;
+    bool tableReady_ = false;  // LoadCodes is done.
+    bool windowClosed_ = false;
     bool cj3_ = false;
     View view_ = View::User;
     std::vector<nova::UserWord> user_, learned_;

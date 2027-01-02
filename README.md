@@ -53,7 +53,7 @@ What Shift, ↑ ↓, Esc, Z, Ctrl+punctuation and the `` ` `` prefix key do can 
 
 ## Installing
 
-1. Download `NovaChangJie-1.0.1-x64.msi` and run it.
+1. Download `NovaChangJie-1.0.2-x64.msi` and run it.
 2. Switch to **Nova 新倉頡** (ChangJie) or **Nova 新速成** (Quick) with Win+Space.
 
 Settings are in the Start menu under *Nova ChangJie Settings*. To uninstall,
@@ -61,7 +61,7 @@ use *Settings → Apps*.
 
 ## Building from source
 
-With Visual Studio 2022 and the Windows 11 SDK installed:
+With Visual Studio 2026 and the Windows 11 SDK installed:
 
 ```powershell
 .\tools\fetch-data.ps1 -Neural
@@ -77,10 +77,16 @@ changes must be shared under the same licence.
 
 The dictionary and language data come from open sources, which are credited
 in `DATA-LICENSES.md` and `TEXT-SOURCES.md` in the installed program:
-libcangjie, McBopomofo, rime-cantonese, Mozilla Common Voice, MozTW, the
+libcangjie, McBopomofo, Mozilla Common Voice, MozTW, the
 Hong Kong Cantonese Corpus, Tatoeba, Wikinews, Taiwan government open data
 (data.gov.tw and the Public Policy Network Participation Platform), Taiwan's
-national laws and regulations, and Hong Kong e-Legislation. The icons use Noto
-Sans TC.
+national laws and regulations, Hong Kong e-Legislation, and CNS11643 全字庫
+(Ministry of Digital Affairs, Taiwan). The icons use Noto Sans TC.
 
-No Microsoft code or data was used.
+The installer also contains software from others, under their own licences and
+not under the licence above: ONNX Runtime (MIT), which runs the language model,
+and the Windows App SDK, C++/WinRT and the Windows Implementation Libraries,
+which the settings app is built with. Their licence texts are
+installed in the `lm` and `ui\licenses` folders.
+
+No code or data from Microsoft's input methods was used.

@@ -5,7 +5,8 @@
 //             length x UTF-16 code units)
 //   reply:    uint32 kLmMagic, uint32 count, count x float32 log P(sentence)
 //
-// An empty reply (count 0) means the helper has no model.
+// An empty reply (count 0) means the helper has no model. A request with count
+// 0 only asks the helper to load the model; its reply is empty, too.
 #pragma once
 
 #include <cstdint>

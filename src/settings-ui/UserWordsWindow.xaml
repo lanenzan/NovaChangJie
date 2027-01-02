@@ -39,23 +39,23 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <CommandBar x:Name="Commands" HorizontalAlignment="Left" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True">
-                <AppBarButton x:Name="AddButton" Label="新增" Click="Add_Click" ToolTipService.ToolTip="新增詞彙 (Ctrl+N)">
+                <AppBarButton x:Name="AddButton" Label="新增" Click="Add_Click" ToolTipService.ToolTip="新增詞彙（Ctrl+N）">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE710;" /></AppBarButton.Icon>
                 </AppBarButton>
-                <AppBarButton x:Name="EditButton" Label="修改" Click="Edit_Click" ToolTipService.ToolTip="修改選取的詞彙 (Enter)">
+                <AppBarButton x:Name="EditButton" Label="修改" Click="Edit_Click" ToolTipService.ToolTip="修改選取的詞彙（Enter）">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE70F;" /></AppBarButton.Icon>
                 </AppBarButton>
-                <AppBarButton x:Name="DeleteButton" Label="刪除" Click="Delete_Click" ToolTipService.ToolTip="刪除選取的詞彙 (Delete)">
+                <AppBarButton x:Name="DeleteButton" Label="刪除" Click="Delete_Click" ToolTipService.ToolTip="刪除選取的詞彙（Delete）">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE74D;" /></AppBarButton.Icon>
                 </AppBarButton>
-                <AppBarButton x:Name="UndoButton" Label="復原刪除" Click="Undo_Click" ToolTipService.ToolTip="復原刪除 (Ctrl+Z)">
+                <AppBarButton x:Name="UndoButton" Label="復原刪除" Click="Undo_Click" ToolTipService.ToolTip="復原刪除（Ctrl+Z）">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE7A7;" /></AppBarButton.Icon>
                 </AppBarButton>
                 <AppBarButton x:Name="MoveButton" Label="移至使用者造詞" Click="Move_Click">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE8DE;" /></AppBarButton.Icon>
                 </AppBarButton>
                 <AppBarSeparator />
-                <AppBarButton x:Name="SaveButton" Label="儲存" Click="Save_Click" ToolTipService.ToolTip="儲存變更 (Ctrl+S)">
+                <AppBarButton x:Name="SaveButton" Label="儲存" Click="Save_Click" ToolTipService.ToolTip="儲存變更（Ctrl+S）">
                     <AppBarButton.Icon><FontIcon Glyph="&#xE74E;" /></AppBarButton.Icon>
                 </AppBarButton>
                 <CommandBar.SecondaryCommands>
@@ -69,7 +69,7 @@
                     <AppBarButton Label="依詞彙排序" Tag="Phrase" Click="Sort_Click">
                         <AppBarButton.Icon><FontIcon Glyph="&#xE8CB;" /></AppBarButton.Icon>
                     </AppBarButton>
-                    <AppBarButton Label="依字根排序" Tag="Reading" Click="Sort_Click">
+                    <AppBarButton x:Name="SortReadingButton" Label="依字根排序" Tag="Reading" Click="Sort_Click">
                         <AppBarButton.Icon><FontIcon Glyph="&#xE8CB;" /></AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarButton x:Name="SortShortcutButton" Label="依捷徑排序" Tag="Shortcut" Click="Sort_Click">

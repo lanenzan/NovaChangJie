@@ -79,6 +79,8 @@ public:
     // log P(sentence) for each sentence, or false if no score is available
     // (then sentence mode keeps its own order).
     virtual bool Score(const std::vector<std::u16string>& sentences, std::vector<float>* logProbs) = 0;
+    // A sentence is being started: get ready to score. Must not wait.
+    virtual void Prepare() {}
 };
 
 // Big5 code (e.g. 0xA4A4) to Unicode, or 0 if it is not a character. The
@@ -142,7 +144,7 @@ public:
     bool InPrefixMenu() const { return prefix_ == Prefix::Menu; }
     const std::string& Buffer() const { return buffer_; }
     // Sentence mode: converted characters with the code being typed (as
-    // radicals, e.g. 人戈口) at the cursor. Otherwise just the radicals.
+    // radicals, e.g. 人戈日口) at the cursor. Otherwise just the radicals.
     std::u16string CompositionText() const;
     // The same with `code` in place of the radicals (傳統模式 puts a
     // placeholder or the chosen candidate there and the radicals in a box).
@@ -150,7 +152,7 @@ public:
     // Caret position inside CompositionText(), in UTF-16 units.
     size_t CaretOffset() const;
     size_t CaretOffset(size_t codeLength) const;
-    // The code being typed as radicals (or letters), e.g. 人戈口.
+    // The code being typed as radicals (or letters), e.g. 人戈日口.
     std::u16string CodeText() const;
     // What the 傳統模式 reading box shows: the code, or the prefix input.
     std::u16string ReadingText() const;

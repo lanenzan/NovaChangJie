@@ -45,7 +45,7 @@ private:
 bool IsCodeText(std::string_view s);
 // "日月金" for "abc".
 std::u16string RadicalsOf(std::string_view code);
-// A word's radicals per character ("人戈口  一口月山金"), "？" where a
+// A word's radicals per character ("人戈日口  土口一月金"), "？" where a
 // character has no code; `chosen` overrides the primary code per character.
 std::u16string WordRadicals(const UserWord& w, const CodeTable& table, bool cj3);
 // The codes joined with spaces, for sorting by reading.

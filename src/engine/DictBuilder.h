@@ -24,7 +24,7 @@ public:
     // "word<TAB>weight" corpus such as McBopomofo's. Single characters update
     // character frequencies; longer Han words become phrases.
     bool LoadCorpus(std::istream& in, const BuildOptions& options, std::string* error);
-    // A second "word<TAB>weight" list (e.g. rime-cantonese) that only adds
+    // A second "word<TAB>weight" list that only adds
     // words missing from the dictionary, with weights scaled by
     // options.extraWordScale. Character frequencies are left alone, so it
     // cannot reorder the candidates of a Cangjie code.

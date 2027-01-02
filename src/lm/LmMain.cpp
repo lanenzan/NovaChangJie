@@ -73,23 +73,24 @@ class Model {
 public:
     // log P(sentence) for each sentence; empty if the model cannot be loaded.
     std::vector<float> Score(const std::vector<std::u16string>& sentences) {
+        Prepare();
+        std::shared_lock<std::shared_mutex> lock(mutex_);
+        return session_ ? Run(sentences) : std::vector<float>();
+    }
+
+    // Loads the model if it is not loaded.
+    void Prepare() {
         lastUse_ = GetTickCount64();
         {
             std::shared_lock<std::shared_mutex> lock(mutex_);
-            if (session_) {
-                return Run(sentences);
-            }
-            if (failed_) {
-                return {};
+            if (session_ || failed_) {
+                return;
             }
         }
         std::unique_lock<std::shared_mutex> lock(mutex_);
         if (!session_ && !failed_) {
             Load();
         }
-        lock.unlock();
-        std::shared_lock<std::shared_mutex> shared(mutex_);
-        return session_ ? Run(sentences) : std::vector<float>();
     }
 
     void UnloadIfIdle() {
@@ -190,6 +191,16 @@ private:
 
 Model g_model;
 
+// The request to load the model: no sentences.
+bool IsPrepareRequest(const BYTE* data, DWORD size) {
+    uint32_t header[2];
+    if (size != sizeof(header)) {
+        return false;
+    }
+    std::memcpy(header, data, sizeof(header));
+    return header[0] == kLmMagic && header[1] == 0;
+}
+
 bool ParseRequest(const BYTE* data, DWORD size, std::vector<std::u16string>* sentences) {
     auto get32 = [&](DWORD at, uint32_t* v) {
         if (at + 4 > size) {
@@ -224,7 +235,9 @@ DWORD WINAPI ServeClient(void* param) {
     while (ReadFile(pipe, request, sizeof(request), &read, nullptr)) {
         std::vector<std::u16string> sentences;
         std::vector<float> scores;
-        if (ParseRequest(request, read, &sentences)) {
+        if (IsPrepareRequest(request, read)) {
+            g_model.Prepare();
+        } else if (ParseRequest(request, read, &sentences)) {
             scores = g_model.Score(sentences);
         }
         BYTE reply[kLmMaxReply];
@@ -283,7 +296,8 @@ int Serve() {
         }
         first = false;
         if (ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED) {
-            HANDLE thread = CreateThread(nullptr, 64 * 1024, ServeClient, pipe, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+            // The default stack size: ONNX Runtime loads and runs the model on this thread.
+            HANDLE thread = CreateThread(nullptr, 0, ServeClient, pipe, 0, nullptr);
             if (thread) {
                 CloseHandle(thread);
                 continue;

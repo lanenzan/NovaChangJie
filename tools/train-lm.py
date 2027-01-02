@@ -106,9 +106,11 @@ def main():
     ap.add_argument("--corpus", default=os.path.join(root, "data", "corpus"))
     ap.add_argument("--out", default=os.path.join(root, "data", "lm"))
     ap.add_argument("--epochs", type=int, default=4)
-    ap.add_argument("--everyday-repeat", type=int, default=5, help="copies of train.txt per epoch")
+    ap.add_argument("--everyday-repeat", type=int, default=12, help="copies of train.txt per epoch")
     ap.add_argument("--law-share", type=float, default=0.3, help="share of laws.txt used per epoch")
-    ap.add_argument("--written-share", type=float, default=0.15, help="share of written.txt used per epoch")
+    ap.add_argument("--written-share", type=float, default=1.0, help="share of written.txt used per epoch")
+    ap.add_argument("--places-repeat", type=int, default=0,
+                    help="copies of the names in places.txt per epoch (0: not used)")
     ap.add_argument("--min-count", type=int, default=2, help="rarer characters become 'unknown'")
     ap.add_argument("--emb", type=int, default=256)
     ap.add_argument("--hidden", type=int, default=512)
@@ -124,23 +126,27 @@ def main():
     laws = read_lines(os.path.join(args.corpus, "laws.txt"))
     written_path = os.path.join(args.corpus, "written.txt")
     written = read_lines(written_path) if os.path.exists(written_path) else []
+    # Place names (tools/prepare-places.py), one name a line: "name<TAB>weight".
+    places_path = os.path.join(args.corpus, "places.txt")
+    places = [l.split("\t")[0] for l in read_lines(places_path)] if os.path.exists(places_path) else []
     heldout = read_lines(os.path.join(args.corpus, "heldout.txt"))
     written_held_path = os.path.join(args.corpus, "heldout-written.txt")
     written_held = read_lines(written_held_path) if os.path.exists(written_held_path) else []
 
     counts = {}
-    for line in everyday * args.everyday_repeat + laws + written:
+    for line in everyday * args.everyday_repeat + laws + written + places * args.places_repeat:
         for c in line:
             counts[c] = counts.get(c, 0) + 1
     chars = sorted((c for c, n in counts.items() if n >= args.min_count), key=lambda c: (-counts[c], c))
     index = {c: i + 3 for i, c in enumerate(chars)}
     vocab = len(chars) + 3
     print(f"vocabulary {vocab}, everyday {len(everyday)} lines, laws {len(laws)} lines, written {len(written)} lines, "
-          f"device {device}", flush=True)
+          f"places {len(places)} names, device {device}", flush=True)
 
     every_ids = [encode(l, index) for l in everyday]
     law_ids = [encode(l, index) for l in laws]
     written_ids = [encode(l, index) for l in written]
+    place_ids = [encode(l, index) for l in places]
     held_ids = [encode(l, index) for l in heldout]
     written_held_ids = [encode(l, index) for l in written_held]
 
@@ -148,13 +154,14 @@ def main():
     print(f"parameters {sum(p.numel() for p in model.parameters()) / 1e6:.1f}M", flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     per_epoch = (len(every_ids) * args.everyday_repeat + int(len(law_ids) * args.law_share)
-                 + int(len(written_ids) * args.written_share))
+                 + int(len(written_ids) * args.written_share) + len(place_ids) * args.places_repeat)
     steps_per_epoch = per_epoch // args.batch + 1
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=steps_per_epoch * args.epochs + 10)
 
     for epoch in range(args.epochs):
         data = (every_ids * args.everyday_repeat + random.sample(law_ids, int(len(law_ids) * args.law_share))
-                + random.sample(written_ids, int(len(written_ids) * args.written_share)))
+                + random.sample(written_ids, int(len(written_ids) * args.written_share))
+                + place_ids * args.places_repeat)
         start, seen = time.time(), 0
         for idx in batches(data, args.batch):
             ids, lengths = tensorize(data, idx, device)

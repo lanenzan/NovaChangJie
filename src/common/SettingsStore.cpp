@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <type_traits>
 
+#include "LmClient.h"
+
 namespace nova {
 
 namespace {
@@ -179,6 +181,49 @@ void BumpHistoryEpoch() {
     WriteDword(key, L"HistoryEpoch", ReadDword(key, L"HistoryEpoch", 0) + 1);
     WriteDword(key, L"Revision", ReadDword(key, L"Revision", 0) + 1);
     RegCloseKey(key);
+}
+
+HistoryLock::HistoryLock(DWORD timeoutMs) {
+    std::wstring sid;
+    if (!CurrentUserSid(&sid, nullptr)) {
+        return;
+    }
+    // Set the access explicitly: with the default of an elevated process, the
+    // user's other processes could not open the mutex.
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    const std::wstring sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;" + sid + L")S:(ML;;NW;;;ME)";
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sd, nullptr)) {
+        return;
+    }
+    SECURITY_ATTRIBUTES sa = {sizeof(sa), sd, FALSE};
+    mutex_ = CreateMutexW(&sa, FALSE, (L"Global\\NovaChangJieHistory-" + sid).c_str());
+    LocalFree(sd);
+    if (mutex_) {
+        const DWORD wait = WaitForSingleObject(mutex_, timeoutMs);
+        ok_ = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+    }
+}
+
+HistoryLock::~HistoryLock() {
+    if (mutex_) {
+        if (ok_) {
+            ReleaseMutex(mutex_);
+        }
+        CloseHandle(mutex_);
+    }
+}
+
+bool ClearSavedHistory() {
+    HistoryLock lock(5000);
+    if (!lock.ok()) {
+        return false;
+    }
+    std::wstring dir = UserDataDirectory(false);
+    if (!dir.empty() && !DeleteFileW((dir + L"history.txt").c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+        return false;
+    }
+    BumpHistoryEpoch();
+    return true;
 }
 
 std::wstring UserPhrasesFile(bool create) {

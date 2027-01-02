@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
-project(NovaChangJie VERSION 1.0.1 LANGUAGES CXX)
+# The version of everything is in the file VERSION.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" NOVA_VERSION LIMIT_COUNT 1)
+project(NovaChangJie VERSION ${NOVA_VERSION} LANGUAGES CXX)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +11,7 @@ option(NOVA_BUILD_TESTS "Build the engine unit tests" ON)
 option(NOVA_BUILD_DICT "Compile data/sources into nova.dict" ON)
 option(NOVA_INSTALL_SHARED_FILES "Install nova.dict and the documents (once per package)" ON)
 set(NOVA_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/sources" CACHE PATH "Directory with table.txt")
-set(NOVA_MIN_PHRASE_WEIGHT 30 CACHE STRING "Drop words.txt words below this frequency")
+set(NOVA_MIN_PHRASE_WEIGHT 1 CACHE STRING "Drop words.txt words below this frequency")
 set(NOVA_CORPUS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/corpus" CACHE PATH "Directory with words.txt, train.txt, written.txt and laws.txt (tools/prepare-corpus.py)")
 set(NOVA_EVERYDAY_WEIGHT 10 CACHE STRING "How many times everyday training text counts against law text")
 
@@ -76,11 +79,6 @@ if(NOVA_BUILD_DICT)
       list(APPEND _dict_args --corpus "${NOVA_CORPUS_DIR}/words.txt")
       list(APPEND _dict_deps "${NOVA_CORPUS_DIR}/words.txt")
     endif()
-    # Cantonese words the dictionary lacks (rime-cantonese, tools/prepare-corpus.py).
-    if(EXISTS "${NOVA_CORPUS_DIR}/essay-cantonese.txt")
-      list(APPEND _dict_args --extra-words "${NOVA_CORPUS_DIR}/essay-cantonese.txt")
-      list(APPEND _dict_deps "${NOVA_CORPUS_DIR}/essay-cantonese.txt")
-    endif()
     # Word pair model for 智慧選字 (tools/prepare-corpus.py). Everyday text
     # counts more than law text, which is far larger but very formal.
     if(EXISTS "${NOVA_CORPUS_DIR}/train.txt")
@@ -127,6 +125,9 @@ endif()
 # --- Windows text service (build.ps1 builds the settings app, src/settings-ui) -
 if(WIN32)
   enable_language(RC)
+  # For src/common/VersionInfo.rc2.
+  set(NOVA_VERSION_DEFINITIONS NOVA_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NOVA_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+      NOVA_VERSION_PATCH=${PROJECT_VERSION_PATCH})
 
   add_library(nova_common STATIC src/common/SettingsStore.cpp src/common/LmClient.cpp src/common/UserWordsData.cpp)
   target_include_directories(nova_common PUBLIC src/common)
@@ -144,6 +145,7 @@ if(WIN32)
     src/tip/NovaChangJie.rc
     src/tip/NovaChangJie.def)
   target_include_directories(NovaChangJie PRIVATE src/tip)
+  target_compile_definitions(NovaChangJie PRIVATE ${NOVA_VERSION_DEFINITIONS})
   target_link_libraries(NovaChangJie PRIVATE
     nova_engine nova_common uuid ole32 oleaut32 user32 gdi32 advapi32 shell32 d2d1 dwrite dwmapi uxtheme)
 
@@ -172,7 +174,8 @@ if(WIN32)
       CACHE PATH "ONNX Runtime (tools/fetch-data.ps1 -Neural)")
   set(NOVA_LM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/lm" CACHE PATH "nova-lm.onnx and nova-lm.vocab (tools/train-lm.py)")
   if(NOVA_ARCH STREQUAL "x64" AND EXISTS "${NOVA_ORT_DIR}/include/onnxruntime_cxx_api.h")
-    add_executable(NovaChangJieLM WIN32 src/lm/LmMain.cpp)
+    add_executable(NovaChangJieLM WIN32 src/lm/LmMain.cpp src/lm/NovaChangJieLM.rc)
+    target_compile_definitions(NovaChangJieLM PRIVATE ${NOVA_VERSION_DEFINITIONS})
     target_include_directories(NovaChangJieLM PRIVATE "${NOVA_ORT_DIR}/include")
     # onnxruntime.dll is loaded by full path at run time (see LoadOnnxRuntime).
     target_link_libraries(NovaChangJieLM PRIVATE nova_common)

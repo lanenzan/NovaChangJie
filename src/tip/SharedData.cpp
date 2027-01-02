@@ -92,6 +92,10 @@ void SharedData::SaveHistory(bool force) {
         return;
     }
     std::lock_guard<std::mutex> lock(ioMutex_);
+    HistoryLock historyLock(500);
+    if (!historyLock.ok()) {
+        return;  // Another process is busy with the file: try again at the next save.
+    }
     // A process in the background may not have noticed yet that the history
     // was cleared: saving its copy would bring the removed entries back.
     if (ReloadClearedHistory()) {

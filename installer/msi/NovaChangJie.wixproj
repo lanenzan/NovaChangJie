@@ -1,12 +1,12 @@
 <Project Sdk="WixToolset.Sdk/5.0.2">
   <!--
-    dotnet build installer\msi\NovaChangJie.wixproj -c Release -p:StageDir=<dist> -p:ProductVersion=1.0.1
+    dotnet build installer\msi\NovaChangJie.wixproj -c Release -p:StageDir=<dist>
     (build.ps1 -Msi does this for you.)
   -->
   <PropertyGroup>
     <OutputType>Package</OutputType>
     <InstallerPlatform>x64</InstallerPlatform>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.1</ProductVersion>
+    <ProductVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\VERSION').Trim())</ProductVersion>
     <StageDir Condition="'$(StageDir)' == ''">$(MSBuildThisFileDirectory)..\..\dist</StageDir>
     <OutputName>NovaChangJie-$(ProductVersion)-x64</OutputName>
     <!-- Optional parts, included when build.ps1 staged them. -->

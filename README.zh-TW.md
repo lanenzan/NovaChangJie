@@ -44,14 +44,14 @@ Shift、↑ ↓、Esc、Z、Ctrl+標點與前導字元鍵（`` ` ``）的作用�
 
 ## 安裝
 
-1. 下載並執行 `NovaChangJie-1.0.1-x64.msi`。
+1. 下載並執行 `NovaChangJie-1.0.2-x64.msi`。
 2. 按 Win+空白鍵切換到**Nova 新倉頡**或**Nova 新速成**。
 
 設定程式在開始功能表的「Nova ChangJie Settings」。如要解除安裝，請到「設定 → 應用程式」。
 
 ## 從原始碼建置
 
-安裝 Visual Studio 2022 與 Windows 11 SDK 後執行：
+安裝 Visual Studio 2026 與 Windows 11 SDK 後執行：
 
 ```powershell
 .\tools\fetch-data.ps1 -Neural
@@ -62,6 +62,8 @@ Shift、↑ ↓、Esc、Z、Ctrl+標點與前導字元鍵（`` ` ``）的作用�
 
 Nova 新倉頡以 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hant) 授權：可自由使用、修改與分享，但須註明出處、不得作商業用途，而修改後的作品須以相同授權發布。
 
-辭典與語言資料取自公開來源，出處已列於安裝後程式內的 `DATA-LICENSES.md` 與 `TEXT-SOURCES.md`：libcangjie、小麥注音（McBopomofo）、rime-cantonese、Mozilla Common Voice、MozTW、香港粵語語料庫、Tatoeba、維基新聞、政府資料開放平臺與公共政策網路參與平臺、全國法規資料庫與電子版香港法例。圖示使用思源黑體（Noto Sans TC）。
+辭典與語言資料取自公開來源，出處已列於安裝後程式內的 `DATA-LICENSES.md` 與 `TEXT-SOURCES.md`：libcangjie、小麥注音（McBopomofo）、Mozilla Common Voice、MozTW、香港粵語語料庫、Tatoeba、維基新聞、政府資料開放平臺與公共政策網路參與平臺、全國法規資料庫、電子版香港法例，以及 CNS11643 全字庫（數位發展部）。圖示使用思源黑體（Noto Sans TC）。
 
-本軟體沒有使用任何微軟的程式碼或資料。
+安裝檔另包含其他人的軟體，各依其本身的授權，不適用上述授權：執行語言模型的 ONNX Runtime（MIT），以及設定程式所使用的 Windows App SDK、C++/WinRT 與 Windows Implementation Libraries。授權條款全文安裝在 `lm` 與 `ui\licenses` 資料夾。
+
+本軟體沒有使用微軟輸入法的任何程式碼或資料。

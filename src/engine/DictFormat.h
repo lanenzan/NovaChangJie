@@ -13,7 +13,7 @@ constexpr char kDictMagic[4] = {'N', 'C', 'J', 'D'};
 constexpr uint32_t kDictVersion = 3;  // 2: adds the 速成 indices. 3: adds word pairs.
 constexpr int kCodeBytes = 8;  // Codes are at most 7 ASCII letters + NUL.
 // Unigram score shared by the engine and the builder: log P(word) is
-// log(weight + 1) - kLogCorpus (rime-essay counts are per ~1.8e8 words).
+// log(weight + 1) - kLogCorpus (as if the counts were per ~1.8e8 words).
 inline constexpr double kLogCorpus = 19.0;
 
 enum EntryFlags : uint16_t {

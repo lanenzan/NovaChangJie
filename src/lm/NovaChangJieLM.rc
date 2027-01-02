@@ -1,0 +1,7 @@
+#pragma code_page(65001)
+#include <winres.h>
+
+#define NOVA_FILE_TYPE VFT_APP
+#define NOVA_FILE_NAME "NovaChangJieLM.exe"
+#define NOVA_FILE_DESCRIPTION "Nova 新倉頡智慧選字"
+#include "VersionInfo.rc2"

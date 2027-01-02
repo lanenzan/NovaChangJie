@@ -36,6 +36,27 @@ std::wstring UserPhrasesFile(bool create);
 DWORD HistoryEpoch();
 void BumpHistoryEpoch();
 
+// Held while history.txt is read, changed and written, so that the processes
+// of this user do not undo each other's changes.
+class HistoryLock {
+public:
+    explicit HistoryLock(DWORD timeoutMs);
+    ~HistoryLock();
+    HistoryLock(const HistoryLock&) = delete;
+    HistoryLock& operator=(const HistoryLock&) = delete;
+    // False if another process kept the lock for the whole timeout. True if
+    // there can be no lock at all (e.g. in an AppContainer, which cannot write
+    // the file either).
+    bool ok() const { return ok_; }
+
+private:
+    HANDLE mutex_ = nullptr;
+    bool ok_ = true;
+};
+
+// Deletes the learned words and tells running text services.
+bool ClearSavedHistory();
+
 bool ReadFileUtf8(const std::wstring& path, std::string& out);
 // Writes through a temporary file and replaces atomically.
 bool WriteFileUtf8(const std::wstring& path, const std::string& data);

@@ -285,6 +285,10 @@ bool RemoveLearnedWords(const std::vector<std::u16string>& words) {
     if (words.empty()) {
         return true;
     }
+    HistoryLock lock(5000);
+    if (!lock.ok()) {
+        return false;
+    }
     std::wstring dir = UserDataDirectory(true);
     std::string data, out;
     if (!dir.empty() && ReadFileUtf8(dir + L"history.txt", data)) {

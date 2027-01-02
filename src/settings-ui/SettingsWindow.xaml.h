@@ -20,6 +20,11 @@ struct SettingsWindow : SettingsWindowT<SettingsWindow> {
 private:
     using Toggle = std::pair<Microsoft::UI::Xaml::Controls::ToggleSwitch, bool nova::Options::*>;
     std::vector<Toggle> Toggles();
+    // Loads the settings again if another program saved them.
+    void Reload();
+    // Changes one setting and saves.
+    template <typename T>
+    void Change(T nova::Options::* field, T value);
     // Shows options_ in every control.
     void ShowOptions();
     void Bind();
@@ -33,7 +38,10 @@ private:
     void ShowStatus(hstring const& message, Microsoft::UI::Xaml::Controls::InfoBarSeverity severity);
 
     nova::Options options_;
+    DWORD revision_ = 0;    // OptionsRevision() of options_.
+    bool showing_ = false;  // ShowOptions is setting the controls.
     bool granted_ = false;  // App containers may read the settings.
+    bool dialogOpen_ = false;
 };
 
 }  // namespace winrt::NovaSettings::implementation

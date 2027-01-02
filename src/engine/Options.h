@@ -75,7 +75,7 @@ struct Options {
     bool autoCommitUnique = false;  // Commit when only one candidate can match.
     bool autoCommitOnOverflow = false;  // 6th key commits the first candidate.
     bool learning = true;         // Adaptive candidate order.
-    bool showLetters = false;     // Show "oiar" instead of 人戈口.
+    bool showLetters = false;     // Show "oiar" instead of 人戈日口.
     bool traditionalLook = false; // 傳統模式: radicals in a small box, classic candidate list.
     bool outputSimplified = false;  // 輸出簡體中文.
     ShiftAction leftShift = ShiftAction::ToggleChinese;
@@ -93,8 +93,12 @@ struct Options {
     size_t sentenceBeam = 16;         // Partial sentences kept per position.
     size_t sentenceBeamPerWord = 16;  // ... of which at most this many end in the same word.
     size_t sentenceAlternatives = 16; // Whole sentences re-ranked by the neural model.
-    size_t sentenceFirstChars = 32;   // Most likely first characters searched for words.
+    size_t sentenceFirstChars = 100;  // Most likely first characters searched for words.
     double outsideBig5Penalty = 5.0;  // Characters and words outside Big5 and HKSCS (tuned with ncj-eval --rare).
+    // The neural log-probability counts this much in the sentence score. A
+    // Quick code says less about the character, so the context counts more.
+    double neuralWeight = 0.75;       // ChangJie.
+    double neuralWeightQuick = 1.25;
     double cantonesePenalty = 5.0;    // 冇 with no other Cantonese character in the sentence (tuned with ncj-eval --canto).
 };
 

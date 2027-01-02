@@ -33,6 +33,16 @@ constexpr GUID kPropInputScope = {0x1713dd5a, 0x68e7, 0x4a5b, {0x9a, 0xf6, 0x59,
 
 bool IsDown(int vk) { return (GetKeyState(vk) & 0x8000) != 0; }
 
+// Whether a mouse button is down or was pressed since the last call. Clicks
+// do not reach the key event sink.
+bool MouseButtonUsed() {
+    bool used = false;
+    for (int vk : {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2}) {
+        used = GetAsyncKeyState(vk) != 0 || used;  // Ask for every button: this resets its "was pressed" bit.
+    }
+    return used;
+}
+
 // <install dir>\lm\NovaChangJieLM.exe; this DLL is in <install dir>\<arch>.
 std::wstring HelperPath() {
     wchar_t path[MAX_PATH * 2];
@@ -155,9 +165,11 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD d
     ReloadOptionsIfChanged(true);
     SharedData& shared = SharedData::Get();
     engine_.SetDictionary(shared.Dict());
-    engine_.SetUserModel(&shared.User());
+    // The logon screen is not the user's own session: no learned words or user
+    // words there, and no text to the helper.
+    engine_.SetUserModel(IsSecureMode() ? nullptr : &shared.User());
     engine_.SetBig5Decoder(DecodeBig5);
-    engine_.SetSentenceScorer(&lm_);
+    engine_.SetSentenceScorer(IsSecureMode() ? nullptr : &lm_);
     lm_.SetHelperPath(HelperPath());
     engine_.SetOptions(options_);
     engine_.SetChinese(options_.startInChinese);
@@ -498,6 +510,7 @@ HRESULT TextService::HandleKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lParam
                      !IsDown(VK_RWIN);
         bool repeat = (lParam & 0x40000000) != 0;
         if (!repeat) {
+            MouseButtonUsed();  // Forget earlier clicks.
             tapKey_ = alone ? SideOf(wParam, lParam) : 0;
             tapDownTick_ = GetTickCount64();
         }
@@ -607,11 +620,11 @@ HRESULT TextService::HandleKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lParam
 
 TextService::FieldKind TextService::ReadFieldKind(ITfContext* pic) {
     FieldKind kind = FieldKind::Normal;
-    EditSession::RequestSync(pic, clientId_, TF_ES_READ, [&](TfEditCookie ec) {
+    const HRESULT hr = EditSession::RequestSync(pic, clientId_, TF_ES_READ, [&](TfEditCookie ec) {
         TF_SELECTION sel = {};
         ULONG fetched = 0;
         if (FAILED(pic->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &sel, &fetched)) || fetched != 1) {
-            return S_OK;
+            return E_FAIL;
         }
         ComPtr<ITfRange> range;
         range.Attach(sel.range);
@@ -650,7 +663,8 @@ TextService::FieldKind TextService::ReadFieldKind(ITfContext* pic) {
         VariantClear(&v);
         return S_OK;
     });
-    return kind;
+    // Unknown: it may be private, so do not learn from it.
+    return FAILED(hr) ? FieldKind::Private : kind;
 }
 
 HRESULT TextService::HandleKeyUp(WPARAM wParam, BOOL* pfEaten) {
@@ -663,7 +677,7 @@ HRESULT TextService::HandleKeyUp(WPARAM wParam, BOOL* pfEaten) {
     }
     const UINT key = GetTickCount64() - tapDownTick_ < kTapMaxMs ? tapKey_ : 0;
     tapKey_ = 0;  // Windows asks OnTestKeyUp first, then OnKeyUp: act once.
-    if (key != 0) {
+    if (key != 0 && !MouseButtonUsed()) {  // Shift+click is not a tap.
         TapModifier(key);
     }
     return S_OK;
@@ -1093,8 +1107,9 @@ bool TextService::GetAnchorRect(TfEditCookie ec, ITfContext* pic, RECT* rc) {
             LONG moved = 0;
             const LONG offset = static_cast<LONG>(compositionCaret_);
             caret->Collapse(ec, TF_ANCHOR_START);
-            caret->ShiftStart(ec, offset, &moved, nullptr);
+            // The end first: moving the start past it would take it along.
             caret->ShiftEnd(ec, offset, &moved, nullptr);
+            caret->ShiftStart(ec, offset, &moved, nullptr);
             if (RangeRect(ec, view.Get(), caret.Get(), rc)) {
                 rc->right = rc->left;
                 return true;
@@ -1266,6 +1281,7 @@ void TextService::ToggleChinesePunct() {
 }
 
 void TextService::ToggleSimplified() {
+    ReloadOptionsIfChanged(false);  // Saving writes every setting.
     options_.outputSimplified = !options_.outputSimplified;
     engine_.SetOptions(options_);
     if (!IsSecureMode() && SaveOptions(options_)) {
@@ -1278,6 +1294,7 @@ void TextService::ToggleSimplified() {
 }
 
 void TextService::DisablePrefixHints() {
+    ReloadOptionsIfChanged(false);  // Saving writes every setting.
     options_.prefixHints = false;
     engine_.SetOptions(options_);
     if (candidateUI_) {
@@ -1588,6 +1605,9 @@ void TextService::ReloadOptionsIfChanged(bool force) {
     DWORD rev = OptionsRevision();
     if (!force && rev == optionsRevision_) {
         return;
+    }
+    if (composition_ || engine_.IsComposing()) {
+        FinishComposition();  // Typed with the old settings.
     }
     optionsRevision_ = rev;
     SharedData::Get().CheckHistoryEpoch();

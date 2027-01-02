@@ -653,8 +653,15 @@ void LangBarButton::ShowMenu(POINT pt) {
         }
         SetMenuItemInfoW(menu, id, FALSE, &mii);
     };
-    add(kCmdChinese, L"中文輸入\tShift", MenuIconKind::Resource, IDI_MODE_CHINESE, e.Chinese());
-    add(kCmdFullShape, L"全形\tShift+Space", MenuIconKind::Moon, 0, e.FullShape());
+    // Name only the Shift keys that switch Chinese/English.
+    const bool leftShift = e.GetOptions().leftShift == ShiftAction::ToggleChinese;
+    const bool rightShift = e.GetOptions().rightShift == ShiftAction::ToggleChinese;
+    const wchar_t* chinese = leftShift && rightShift ? L"中文輸入\tShift"
+                             : leftShift             ? L"中文輸入\t左 Shift"
+                             : rightShift            ? L"中文輸入\t右 Shift"
+                                                     : L"中文輸入";
+    add(kCmdChinese, chinese, MenuIconKind::Resource, IDI_MODE_CHINESE, e.Chinese());
+    add(kCmdFullShape, L"全形\tShift+空白鍵", MenuIconKind::Moon, 0, e.FullShape());
     add(kCmdPunct, L"中文標點", MenuIconKind::Resource, IDI_MENU_PUNCT, e.ChinesePunct());
     add(kCmdSimplified, L"輸出簡體中文", MenuIconKind::Resource, IDI_MODE_SIMPLIFIED, e.GetOptions().outputSimplified);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);

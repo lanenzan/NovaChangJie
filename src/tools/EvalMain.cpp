@@ -33,7 +33,7 @@ int Usage() {
     std::cerr << "usage: ncj-eval --dict <nova.dict> --text <phrases.txt> [--quick] [--cj3]\n"
                  "                [--unigram] [--neural] [--limit <n>] [--show <n>] [--dump <file>]\n"
                  "                [--beam <n>] [--alts <n>] [--first <n>] [--per-word <n>] [--canto <p>] [--rare <p>]\n"
-                 "                [--min-phrase <pct>]\n";
+                 "                [--neural-weight <w>] [--min-phrase <pct>]\n";
     return 2;
 }
 
@@ -56,7 +56,7 @@ KeyInput SpaceKey() {
 int main(int argc, char** argv) {
     std::string dictPath, textPath, dumpPath;
     bool quick = false, cj3 = false, unigram = false, neural = false;
-    double canto = -1, rare = -1, minPhrase = -1;
+    double canto = -1, rare = -1, minPhrase = -1, neuralWeight = -1;
     size_t limit = SIZE_MAX, show = 0, beam = 0, alts = 0, first = 0, perWord = 0;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -91,6 +91,8 @@ int main(int argc, char** argv) {
             canto = std::strtod(value().c_str(), nullptr);
         } else if (arg == "--rare") {
             rare = std::strtod(value().c_str(), nullptr);
+        } else if (arg == "--neural-weight") {
+            neuralWeight = std::strtod(value().c_str(), nullptr);
         } else if (arg == "--min-phrase") {
             minPhrase = std::strtod(value().c_str(), nullptr);
         } else {
@@ -140,6 +142,9 @@ int main(int argc, char** argv) {
     }
     if (rare >= 0) {
         o.outsideBig5Penalty = rare;
+    }
+    if (neuralWeight >= 0) {
+        o.neuralWeight = o.neuralWeightQuick = neuralWeight;
     }
     Engine engine;
     engine.SetDictionary(&dict);

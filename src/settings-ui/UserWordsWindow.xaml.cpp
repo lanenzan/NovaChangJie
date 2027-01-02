@@ -83,9 +83,6 @@ void UserWordsWindow::InitializeComponent() {
     Words().ItemsSource(items_);
 
     cj3_ = nova::LoadOptions().version == nova::CangjieVersion::V3;
-    if (!table_.Load(NovaUi::InstallDir() + L"nova.dict")) {
-        ShowStatus(L"找不到 nova.dict，無法顯示字根。", InfoBarSeverity::Warning);
-    }
     user_ = nova::LoadUserWords();
     learned_ = nova::LoadLearnedWords();
 
@@ -97,7 +94,28 @@ void UserWordsWindow::InitializeComponent() {
         args.Cancel(true);
         ConfirmClose();
     });
+    Closed([this](auto&&, auto&&) { windowClosed_ = true; });
     SetView(View::User);
+    LoadCodes();
+}
+
+fire_and_forget UserWordsWindow::LoadCodes() {
+    auto strong = get_strong();
+    apartment_context ui;
+    co_await resume_background();
+    nova::CodeTable table;
+    const bool ok = table.Load(NovaUi::InstallDir() + L"nova.dict");
+    co_await ui;
+    if (windowClosed_) {
+        co_return;
+    }
+    table_ = std::move(table);
+    tableReady_ = true;
+    if (!ok) {
+        ShowStatus(L"找不到 nova.dict，無法顯示字根。", InfoBarSeverity::Warning);
+    }
+    const std::vector<int> selected = SelectedWords();
+    Refresh(selected.empty() ? -1 : selected.front());
 }
 
 // ---------------------------------------------------------------------------
@@ -115,7 +133,8 @@ void UserWordsWindow::Refresh(int selectWord) {
         }
         hstring extra = view_ == View::User ? Ascii(w.shortcut) : hstring(std::to_wstring(w.count));
         items_.Append(make<WordItem>(hstring(std::to_wstring(shown + 1)), H(w.text),
-                                     H(nova::WordRadicals(w, table_, Cj3())), extra, static_cast<int32_t>(i)));
+                                     tableReady_ ? H(nova::WordRadicals(w, table_, Cj3())) : hstring(), extra,
+                                     static_cast<int32_t>(i)));
         if (static_cast<int>(i) == selectWord) {
             selectRow = shown;
         }
@@ -151,8 +170,9 @@ std::vector<int> UserWordsWindow::SelectedWords() {
 void UserWordsWindow::UpdateCommands() {
     const bool user = view_ == View::User;
     const size_t selected = SelectedWords().size();
-    AddButton().IsEnabled(user);
-    EditButton().IsEnabled(user && selected == 1);
+    AddButton().IsEnabled(user && tableReady_);  // The dialog offers the codes.
+    EditButton().IsEnabled(user && tableReady_ && selected == 1);
+    SortReadingButton().IsEnabled(tableReady_);
     DeleteButton().IsEnabled(selected > 0);
     UndoButton().IsEnabled(!undo_.empty());
     MoveButton().Visibility(user ? Visibility::Collapsed : Visibility::Visible);
@@ -229,7 +249,7 @@ void UserWordsWindow::Delete_Click(IInspectable const&, RoutedEventArgs const&) 
 
 IAsyncAction UserWordsWindow::AddWord() {
     auto strong = get_strong();
-    if (view_ != View::User || dialogOpen_) {
+    if (view_ != View::User || dialogOpen_ || !tableReady_) {
         co_return;
     }
     nova::UserWord w;
@@ -246,7 +266,7 @@ IAsyncAction UserWordsWindow::AddWord() {
 IAsyncAction UserWordsWindow::EditSelected() {
     auto strong = get_strong();
     std::vector<int> sel = SelectedWords();
-    if (view_ != View::User || sel.size() != 1 || dialogOpen_) {
+    if (view_ != View::User || sel.size() != 1 || dialogOpen_ || !tableReady_) {
         co_return;
     }
     const int index = sel[0];
@@ -346,6 +366,9 @@ bool UserWordsWindow::Save() {
         }
         removedLearned_.clear();
         learnedDirty_ = false;
+        // Saving removed them from the history for good: they cannot be put back.
+        undo_.erase(std::remove_if(undo_.begin(), undo_.end(), [](const auto& u) { return u.first == View::Learned; }),
+                    undo_.end());
     }
     UpdateCommands();
     ShowStatus(L"已儲存。", InfoBarSeverity::Success);
@@ -461,8 +484,8 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
     info.TextWrapping(TextWrapping::Wrap);
     info.Foreground(Application::Current().Resources().Lookup(box_value(L"TextFillColorSecondaryBrush")).as<Media::Brush>());
     info.Text(
-        L"詞彙以每個字的字根組成詞語碼輸入。超過 9 個字或含有沒有字根的字時，請指派捷徑鍵 (例如 sck)，"
-        L"以前導字元鍵 (預設為 `)、P 加捷徑鍵輸入。");
+        L"詞彙以每個字的字根組成詞語碼輸入。超過 9 個字或含有沒有字根的字時，請指派捷徑（例如 sck），"
+        L"再依次按前導字元鍵（預設為 `）、P 和捷徑輸入。");
     TextBox wordBox;
     wordBox.Header(box_value(L"詞彙"));
     wordBox.Text(H(word->text));
@@ -471,7 +494,7 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
     TextBlock rowsHeader;
     rowsHeader.Text(L"字根");
     TextBox shortcutBox;
-    shortcutBox.Header(box_value(L"捷徑鍵 (可留空)"));
+    shortcutBox.Header(box_value(L"捷徑（可留空）"));
     shortcutBox.CharacterCasing(CharacterCasing::Lower);
     shortcutBox.MaxLength(nova::kCodeBytes - 1);
     shortcutBox.Text(Ascii(word->shortcut));
@@ -540,7 +563,7 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
                 box.SelectedIndex(select);
                 box.IsEnabled(codes->size() > 1);
             } else {
-                box.Items().Append(box_value(L"？ (沒有字根)"));
+                box.Items().Append(box_value(L"？（沒有字根）"));
                 box.SelectedIndex(0);
                 box.IsEnabled(false);
             }
@@ -565,10 +588,10 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
         error.IsOpen(false);
         if (!scOk) {
             error.Severity(InfoBarSeverity::Error);
-            error.Message(L"捷徑鍵只能使用英文字母 a-z。");
+            error.Message(L"捷徑只能使用英文字母 a–z。");
             error.IsOpen(true);
         } else if (!cps.empty() && !allCoded && sc.empty()) {
-            error.Message(L"這個詞彙需要捷徑鍵才能輸入。");
+            error.Message(L"這個詞彙需要捷徑才能輸入。");
             error.Severity(InfoBarSeverity::Warning);
             error.IsOpen(true);
         }
@@ -588,8 +611,8 @@ IAsyncOperation<bool> UserWordsWindow::EditWordAsync(nova::UserWord* word, int i
             if (static_cast<int>(i) == ignoreIndex) {
                 continue;
             }
-            const wchar_t* problem = user_[i].text == text                    ? L"此詞彙已經存在。"
-                                     : !sc.empty() && user_[i].shortcut == sc ? L"此捷徑鍵已被其他詞彙使用。"
+            const wchar_t* problem = user_[i].text == text                    ? L"這個詞彙已經存在。"
+                                     : !sc.empty() && user_[i].shortcut == sc ? L"這個捷徑已被其他詞彙使用。"
                                                                               : nullptr;
             if (problem) {
                 error.Severity(InfoBarSeverity::Error);

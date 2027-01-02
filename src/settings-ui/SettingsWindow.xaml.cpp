@@ -15,10 +15,6 @@ using namespace winrt;
 using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
 
-#ifndef NOVA_VERSION
-#define NOVA_VERSION L"1.0.1"
-#endif
-
 namespace winrt::NovaSettings::implementation {
 
 namespace {
@@ -60,9 +56,37 @@ void SettingsWindow::InitializeComponent() {
     TitleIcon().Source(AppIcon());
     AboutIcon().Source(AppIcon());
     VersionText().Text(hstring(L"版本 ") + NOVA_VERSION);
+    revision_ = nova::OptionsRevision();
     options_ = nova::LoadOptions();
     ShowOptions();
     Bind();
+    // The taskbar menu can change settings while this window is open.
+    Activated([this](auto&&, WindowActivatedEventArgs const& args) {
+        if (args.WindowActivationState() != WindowActivationState::Deactivated) {
+            Reload();
+        }
+    });
+}
+
+void SettingsWindow::Reload() {
+    const DWORD revision = nova::OptionsRevision();
+    if (revision == revision_) {
+        return;
+    }
+    revision_ = revision;
+    options_ = nova::LoadOptions();
+    ShowOptions();
+}
+
+template <typename T>
+void SettingsWindow::Change(T nova::Options::* field, T value) {
+    if (options_.*field == value) {
+        return;
+    }
+    Reload();  // Saving writes every setting: keep what was changed elsewhere.
+    options_.*field = value;
+    ShowOptions();
+    Save();
 }
 
 std::vector<SettingsWindow::Toggle> SettingsWindow::Toggles() {
@@ -93,6 +117,8 @@ std::vector<SettingsWindow::Toggle> SettingsWindow::Toggles() {
 }
 
 void SettingsWindow::ShowOptions() {
+    showing_ = true;
+    auto shown = wil::scope_exit([this] { showing_ = false; });
     for (const auto& [toggle, field] : Toggles()) {
         toggle.IsOn(options_.*field);
     }
@@ -118,38 +144,34 @@ void SettingsWindow::ShowOptions() {
 void SettingsWindow::Bind() {
     for (const auto& [toggle, field] : Toggles()) {
         toggle.Toggled([this, toggle, field](auto&&, auto&&) {
-            if (options_.*field == toggle.IsOn()) {
-                return;  // Set by ShowOptions.
+            if (!showing_) {
+                Change(field, toggle.IsOn());
             }
-            options_.*field = toggle.IsOn();
-            UpdateDependents();
-            Save();
         });
     }
-    auto onCombo = [this](ComboBox const& box, auto apply) {
-        box.SelectionChanged([this, box, apply](auto&&, auto&&) {
-            int i = box.SelectedIndex();
-            if (i < 0) {
-                return;
+    // `field` gets the value for the chosen index.
+    auto onCombo = [this](ComboBox const& box, auto field, auto value) {
+        box.SelectionChanged([this, box, field, value](auto&&, auto&&) {
+            const int i = box.SelectedIndex();
+            if (i >= 0 && !showing_) {
+                Change(field, value(i));
             }
-            apply(i);
-            Save();
         });
     };
-    onCombo(StartMode(), [this](int i) { options_.startInChinese = i == 0; });
-    onCombo(LeftShiftBox(), [this](int i) { options_.leftShift = static_cast<nova::ShiftAction>(i); });
-    onCombo(RightShiftBox(), [this](int i) { options_.rightShift = static_cast<nova::ShiftAction>(i); });
-    onCombo(SwitchKeyBox(), [this](int i) { options_.switchKey = static_cast<nova::SwitchKey>(i); });
-    onCombo(PrefixKeyBox(), [this](int i) { options_.prefixKey = static_cast<nova::PrefixKey>(i); });
-    onCombo(CharsetBox(), [this](int i) { options_.charset = static_cast<nova::Charset>(i); });
-    onCombo(VersionBox(), [this](int i) { options_.version = static_cast<nova::CangjieVersion>(i); });
-    onCombo(CodeHintsBox(), [this](int i) { options_.codeHints = static_cast<nova::CodeHints>(i); });
-    onCombo(LayoutBox(), [this](int i) { options_.layout = static_cast<nova::CandidateLayout>(i); });
-    onCombo(LookBox(), [this](int i) { options_.traditionalLook = i == 1; });
-    onCombo(PageSizeBox(), [this](int i) { options_.pageSize = kPageSizes[i]; });
-    onCombo(FontSizeBox(), [this](int i) { options_.fontSize = kFontSizes[i]; });
-    onCombo(OrderBox(), [this](int i) {
-        options_.order = i == 1 ? nova::CandidateOrder::Traditional : nova::CandidateOrder::Frequency;
+    onCombo(StartMode(), &nova::Options::startInChinese, [](int i) { return i == 0; });
+    onCombo(LeftShiftBox(), &nova::Options::leftShift, [](int i) { return static_cast<nova::ShiftAction>(i); });
+    onCombo(RightShiftBox(), &nova::Options::rightShift, [](int i) { return static_cast<nova::ShiftAction>(i); });
+    onCombo(SwitchKeyBox(), &nova::Options::switchKey, [](int i) { return static_cast<nova::SwitchKey>(i); });
+    onCombo(PrefixKeyBox(), &nova::Options::prefixKey, [](int i) { return static_cast<nova::PrefixKey>(i); });
+    onCombo(CharsetBox(), &nova::Options::charset, [](int i) { return static_cast<nova::Charset>(i); });
+    onCombo(VersionBox(), &nova::Options::version, [](int i) { return static_cast<nova::CangjieVersion>(i); });
+    onCombo(CodeHintsBox(), &nova::Options::codeHints, [](int i) { return static_cast<nova::CodeHints>(i); });
+    onCombo(LayoutBox(), &nova::Options::layout, [](int i) { return static_cast<nova::CandidateLayout>(i); });
+    onCombo(LookBox(), &nova::Options::traditionalLook, [](int i) { return i == 1; });
+    onCombo(PageSizeBox(), &nova::Options::pageSize, [](int i) { return kPageSizes[i]; });
+    onCombo(FontSizeBox(), &nova::Options::fontSize, [](int i) { return kFontSizes[i]; });
+    onCombo(OrderBox(), &nova::Options::order, [](int i) {
+        return i == 1 ? nova::CandidateOrder::Traditional : nova::CandidateOrder::Frequency;
     });
 
     // 字根 colours: saved when the picker closes, not on every drag.
@@ -165,12 +187,7 @@ void SettingsWindow::BindColor(Flyout const& flyout, ColorPicker const& picker, 
         swatch.Background(Media::SolidColorBrush(e.NewColor()));
     });
     flyout.Closed([this, picker, field](auto&&, auto&&) {
-        const uint32_t color = ToColorRef(picker.Color());
-        if (color == options_.*field) {
-            return;
-        }
-        options_.*field = color;
-        Save();
+        Change(field, ToColorRef(picker.Color()));
     });
     reset.Click([picker, flyout, field](auto&&, auto&&) {
         picker.Color(ToColor(nova::Options().*field));
@@ -188,6 +205,7 @@ bool SettingsWindow::Save() {
         ShowStatus(L"無法儲存設定。", InfoBarSeverity::Error);
         return false;
     }
+    revision_ = nova::OptionsRevision();
     if (!granted_) {
         nova::GrantAppContainerRead();
         granted_ = true;
@@ -243,26 +261,35 @@ void SettingsWindow::Nav_SelectionChanged(NavigationView const&, NavigationViewS
 
 fire_and_forget SettingsWindow::ClearHistory_Click(IInspectable const&, RoutedEventArgs const&) {
     auto strong = get_strong();
+    if (dialogOpen_) {
+        co_return;  // Only one dialog can be open.
+    }
+    dialogOpen_ = true;
+    auto closed = wil::scope_exit([this] { dialogOpen_ = false; });
     ContentDialog dialog;
     dialog.XamlRoot(Content().XamlRoot());
     dialog.Title(box_value(L"清除學習紀錄"));
-    dialog.Content(box_value(L"確定要清除所有學習紀錄嗎？候選字將回復預設次序。"));
+    dialog.Content(box_value(L"確定要清除所有學習紀錄嗎？候選字會還原為預設順序。"));
     dialog.PrimaryButtonText(L"清除");
     dialog.CloseButtonText(L"取消");
     dialog.DefaultButton(ContentDialogButton::Close);
     if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) {
         co_return;
     }
-    std::wstring dir = nova::UserDataDirectory(false);
-    if (!dir.empty()) {
-        DeleteFileW((dir + L"history.txt").c_str());
+    if (!nova::ClearSavedHistory()) {
+        ShowStatus(L"無法清除學習紀錄。", InfoBarSeverity::Error);
+        co_return;
     }
-    nova::BumpHistoryEpoch();
     ShowStatus(L"學習紀錄已清除。", InfoBarSeverity::Success);
 }
 
 fire_and_forget SettingsWindow::ResetOptions_Click(IInspectable const&, RoutedEventArgs const&) {
     auto strong = get_strong();
+    if (dialogOpen_) {
+        co_return;  // Only one dialog can be open.
+    }
+    dialogOpen_ = true;
+    auto closed = wil::scope_exit([this] { dialogOpen_ = false; });
     ContentDialog dialog;
     dialog.XamlRoot(Content().XamlRoot());
     dialog.Title(box_value(L"還原預設值"));

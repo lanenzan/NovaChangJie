@@ -81,6 +81,9 @@ std::u16string Engine::ToFullWidth(std::u16string_view s) {
 }
 
 void Engine::SetOptions(const Options& options) {
+    if (!options.sentenceMode && !slots_.empty()) {
+        Reset();  // Without sentence mode there is only the code being typed.
+    }
     options_ = options;
     options_.pageSize = std::clamp<uint32_t>(options_.pageSize, 3, 9);
     if (!buffer_.empty()) {
@@ -387,6 +390,9 @@ EngineOutput Engine::ProcessComposing(const KeyInput& key, int64_t now) {
 }
 
 void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
+    if (scorer_ && options_.sentenceMode && options_.neuralRerank && !dryRun_ && buffer_.empty() && slots_.empty()) {
+        scorer_->Prepare();
+    }
     size_t letters = static_cast<size_t>(std::count_if(buffer_.begin(), buffer_.end(), IsCodeLetter));
     // Z only starts symbol codes, so after another key it can be a wildcard.
     if (c == 'z' && options_.zWildcard && !buffer_.empty() && buffer_.front() != 'z' && letters < MaxCodeLetters()) {
@@ -426,9 +432,7 @@ void Engine::AppendKey(char c, int64_t now, EngineOutput& out) {
             InsertCandidate(0, false);
             AfterInsert(now, out);
         } else {
-            std::u16string before = out.commit;
-            CommitCandidate(0, now, out);
-            out.commit = before + out.commit;
+            CommitCandidate(0, now, out);  // Adds to what the overflow committed.
         }
     }
 }

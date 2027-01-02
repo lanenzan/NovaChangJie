@@ -4,6 +4,7 @@
 #include <sddl.h>
 
 #include <cstring>
+#include <utility>
 
 #include "LmProtocol.h"
 #include "NovaIds.h"
@@ -13,9 +14,13 @@ namespace nova {
 namespace {
 
 constexpr ULONGLONG kRetryMissingMs = 3000;  // Helper not running.
+constexpr ULONGLONG kRetryStartingMs = 300;  // Helper just started: its pipe appears soon.
+constexpr ULONGLONG kStartingMs = 5000;      // How long a started helper counts as starting.
+constexpr ULONGLONG kLoadMs = 500;           // The model takes about this long to load.
 constexpr ULONGLONG kRetryFailedMs = 1000;   // Timeout or bad reply.
 constexpr ULONGLONG kRetryForeignMs = 60000;  // Pipe owned by someone else.
 constexpr ULONGLONG kRestartMs = 60000;  // Between attempts to start the helper.
+constexpr ULONGLONG kPrepareMs = 5 * 60000;  // The helper keeps the model for at least this long (kIdleUnloadMs).
 
 class Handle {
 public:
@@ -28,6 +33,7 @@ public:
     Handle(const Handle&) = delete;
     Handle& operator=(const Handle&) = delete;
     HANDLE get() const { return h_; }
+    HANDLE release() { return std::exchange(h_, nullptr); }
     bool valid() const { return h_ && h_ != INVALID_HANDLE_VALUE; }
 
 private:
@@ -56,6 +62,43 @@ bool Transfer(HANDLE pipe, bool write, void* data, DWORD size, DWORD* done, ULON
     return GetOverlappedResult(pipe, &ov, done, FALSE) != FALSE;
 }
 
+// The integrity level of a token (SECURITY_MANDATORY_..._RID), or 0 if unknown.
+DWORD IntegrityLevel(HANDLE token) {
+    alignas(TOKEN_MANDATORY_LABEL) BYTE buffer[64];
+    DWORD size = 0;
+    if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, sizeof(buffer), &size)) {
+        return 0;
+    }
+    PSID label = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(buffer)->Label.Sid;
+    return *GetSidSubAuthority(label, *GetSidSubAuthorityCount(label) - 1);
+}
+
+// A sandboxed process (low integrity) of this user can create a pipe with the
+// helper's name and the right owner, to read what is typed in other apps. The
+// label of the pipe does not tell: the helper sets it to low itself, so that
+// sandboxed apps can connect. So look at the process that serves the pipe.
+bool ServedByOrdinaryProcess(HANDLE pipe) {
+    HANDLE raw = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw)) {
+        return false;
+    }
+    Handle own(raw);
+    if (IntegrityLevel(own.get()) < SECURITY_MANDATORY_MEDIUM_RID) {
+        return true;  // Sandboxed itself: it may not look at the helper's process.
+    }
+    ULONG pid = 0;
+    if (!GetNamedPipeServerProcessId(pipe, &pid)) {
+        return false;
+    }
+    Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+    raw = nullptr;
+    if (!process.valid() || !OpenProcessToken(process.get(), TOKEN_QUERY, &raw)) {
+        return false;
+    }
+    Handle server(raw);
+    return IntegrityLevel(server.get()) >= SECURITY_MANDATORY_MEDIUM_RID;
+}
+
 // Whether this process runs with the user's ordinary rights.
 bool OrdinaryProcess() {
     HANDLE token = nullptr;
@@ -72,13 +115,7 @@ bool OrdinaryProcess() {
         elevation == TokenElevationTypeFull) {
         return false;
     }
-    alignas(TOKEN_MANDATORY_LABEL) BYTE buffer[64];
-    if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, sizeof(buffer), &size)) {
-        return false;
-    }
-    PSID label = reinterpret_cast<TOKEN_MANDATORY_LABEL*>(buffer)->Label.Sid;
-    DWORD rid = *GetSidSubAuthority(label, *GetSidSubAuthorityCount(label) - 1);
-    return rid == SECURITY_MANDATORY_MEDIUM_RID;
+    return IntegrityLevel(token) == SECURITY_MANDATORY_MEDIUM_RID;
 }
 
 }  // namespace
@@ -123,14 +160,14 @@ bool LmClient::Init() {
     return true;
 }
 
-void LmClient::StartHelper() {
+bool LmClient::StartHelper() {
     ULONGLONG now = GetTickCount64();
     if (helperPath_.empty() || now < startAfter_) {
-        return;
+        return false;
     }
     startAfter_ = now + kRestartMs;
     if (GetFileAttributesW(helperPath_.c_str()) == INVALID_FILE_ATTRIBUTES || !OrdinaryProcess()) {
-        return;
+        return false;
     }
     std::wstring dir = helperPath_.substr(0, helperPath_.find_last_of(L'\\') + 1);
     std::wstring cmd = L"\"" + helperPath_ + L"\"";
@@ -142,21 +179,16 @@ void LmClient::StartHelper() {
                            &pi)) {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
-            return;
+            return true;
         }
     }
+    return false;
 }
 
-bool LmClient::Score(const std::vector<std::u16string>& sentences, std::vector<float>* logProbs) {
-    if (sentences.empty() || sentences.size() > kLmMaxSentences || !Init()) {
-        return false;
+HANDLE LmClient::Connect(ULONGLONG now) {
+    if (!Init() || now < retryAfter_) {
+        return nullptr;
     }
-    ULONGLONG now = GetTickCount64();
-    if (now < retryAfter_) {
-        return false;
-    }
-    const ULONGLONG deadline = now + timeoutMs_;
-
     // Identification level only: a pipe server cannot act as this user.
     const DWORD flags = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
     const DWORD access = GENERIC_READ | GENERIC_WRITE | READ_CONTROL;
@@ -166,11 +198,17 @@ bool LmClient::Score(const std::vector<std::u16string>& sentences, std::vector<f
     }
     Handle pipe(raw);
     if (!pipe.valid()) {
+        const bool missing = GetLastError() == ERROR_FILE_NOT_FOUND;
         retryAfter_ = now + kRetryMissingMs;
-        if (GetLastError() == ERROR_FILE_NOT_FOUND) {
-            StartHelper();
+        if (missing && StartHelper()) {
+            // It has no model yet: ask for it as soon as the pipe is there.
+            startingUntil_ = now + kStartingMs;
+            loadPending_ = true;
         }
-        return false;
+        if (missing && now < startingUntil_) {
+            retryAfter_ = now + kRetryStartingMs;
+        }
+        return nullptr;
     }
 
     // Only talk to a helper started by this user: anyone can create a pipe
@@ -183,12 +221,72 @@ bool LmClient::Score(const std::vector<std::u16string>& sentences, std::vector<f
     if (sd) {
         LocalFree(sd);
     }
-    if (!ours) {
+    if (!ours || !ServedByOrdinaryProcess(pipe.get())) {
         retryAfter_ = now + kRetryForeignMs;
-        return false;
+        return nullptr;
     }
     DWORD mode = PIPE_READMODE_MESSAGE;
     SetNamedPipeHandleState(pipe.get(), &mode, nullptr, nullptr);
+    return pipe.release();
+}
+
+LmClient::~LmClient() { ClosePrepared(); }
+
+void LmClient::ClosePrepared() {
+    if (prepared_) {
+        CloseHandle(prepared_);
+        prepared_ = nullptr;
+    }
+}
+
+void LmClient::Prepare() {
+    const ULONGLONG now = GetTickCount64();
+    if (lastUse_ != 0 && now - lastUse_ < kPrepareMs) {
+        return;
+    }
+    SendPrepare(now);
+}
+
+bool LmClient::SendPrepare(ULONGLONG now) {
+    ClosePrepared();
+    Handle pipe(Connect(now));
+    if (!pipe.valid()) {
+        return false;
+    }
+    uint32_t request[2] = {kLmMagic, 0};
+    DWORD done = 0;
+    // The pipe takes the request at once; the reply is not needed.
+    if (!Transfer(pipe.get(), true, request, sizeof(request), &done, now + timeoutMs_)) {
+        return false;
+    }
+    lastUse_ = now;
+    prepared_ = pipe.release();
+    loadPending_ = false;
+    return true;
+}
+
+bool LmClient::Score(const std::vector<std::u16string>& sentences, std::vector<float>* logProbs) {
+    if (sentences.empty() || sentences.size() > kLmMaxSentences) {
+        return false;
+    }
+    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG deadline = now + timeoutMs_;
+    if (now < retryAfter_) {
+        return false;  // Also leaves Prepare's connection open for the helper to read.
+    }
+    if (loadPending_) {
+        // The helper was just started. Have it load the model and score the
+        // next conversion, instead of waiting here for the model and timing out.
+        if (SendPrepare(now)) {
+            retryAfter_ = now + kLoadMs;
+        }
+        return false;
+    }
+    ClosePrepared();
+    Handle pipe(Connect(now));
+    if (!pipe.valid()) {
+        return false;
+    }
 
     std::vector<BYTE> request;
     auto put32 = [&](uint32_t v) {
@@ -217,6 +315,7 @@ bool LmClient::Score(const std::vector<std::u16string>& sentences, std::vector<f
         retryAfter_ = now + (ok ? kRetryMissingMs : kRetryFailedMs);
         return false;
     }
+    lastUse_ = now;
     logProbs->resize(count);
     std::memcpy(logProbs->data(), reply + 8, count * 4);
     return true;

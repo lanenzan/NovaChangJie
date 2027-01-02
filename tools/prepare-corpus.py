@@ -15,8 +15,6 @@ punctuation, i.e. what is typed as one sentence-mode composition):
     heldout.txt  everyday sentences kept out of training, for ncj-eval;
                  heldout-tw.txt / heldout-hk.txt split it by region
     words.txt    word list with frequencies (McBopomofo), for ncj-dictbuild --corpus
-    essay-cantonese.txt  Cantonese word list with frequencies (rime-cantonese),
-                 for words the dictionary lacks (ncj-dictbuild --extra-words)
     SOURCES.md   where every file came from and under which licence
 
 Sources (only CC0 or attribution-only licences):
@@ -30,8 +28,8 @@ Sources (only CC0 or attribution-only licences):
     (Department of Justice via DATA.GOV.HK). DATA.GOV.HK terms: free reuse
     with attribution.
   * Cantonese: the Hong Kong Cantonese Corpus (HKCanCor, conversation and
-    radio, CC BY; the copy in PyCantonese, pinned), Tatoeba's Cantonese
-    sentences (CC BY 2.0 FR) and rime-cantonese's word list (CC BY 4.0, pinned).
+    radio, CC BY; the copy in PyCantonese, pinned) and Tatoeba's Cantonese
+    sentences (CC BY 2.0 FR).
 
 The government files and the Tatoeba export are updated by their
 publishers, so they are not pinned; their SHA-256 is recorded in SOURCES.md.
@@ -84,11 +82,6 @@ HKCANCOR_LICENSE = ("CC BY (https://github.com/fcbond/hkcancor/blob/master/data/
 
 TATOEBA_URL = "https://downloads.tatoeba.org/exports/per_language/yue/yue_sentences.tsv.bz2"
 TATOEBA_LICENSE = "CC BY 2.0 FR (https://tatoeba.org/en/terms_of_use), Tatoeba contributors"
-
-RIME_CANTONESE_URL = ("https://raw.githubusercontent.com/rime/rime-cantonese/"
-                      "259f0e48bba840c3a2e0d117539e96937f3d89bc/essay-cantonese.txt")
-RIME_CANTONESE_SHA = "d08836175f598219f43c2f2f9e12e12711212dbefe08d57b2eddb7a9d9f22a5d"
-RIME_CANTONESE_LICENSE = "CC BY 4.0 (https://github.com/rime/rime-cantonese), CanCLID"
 
 MCBOPOMOFO_COMMIT = "18e2060dd5d0b511753ad79a8fe0d112e944f1af"
 MCBOPOMOFO_URL = f"https://raw.githubusercontent.com/openvanilla/McBopomofo/{MCBOPOMOFO_COMMIT}/Source/Data/phrase.occ"
@@ -377,11 +370,6 @@ def main():
         everyday.extend((p, "hk") for p in phrases(text))
     notes.append(f"- Tatoeba Cantonese sentences - {TATOEBA_URL}")
     notes.append(f"  - SHA-256: `{sha256(data)}`; License: {TATOEBA_LICENSE}")
-    data, _ = fetch(RIME_CANTONESE_URL, cache, "rime-cantonese/essay-cantonese.txt", RIME_CANTONESE_SHA)
-    with open(os.path.join(args.out, "essay-cantonese.txt"), "wb") as f:
-        f.write(data)
-    notes.append(f"- rime-cantonese `essay-cantonese.txt` (word list) - {RIME_CANTONESE_URL}")
-    notes.append(f"  - SHA-256: `{RIME_CANTONESE_SHA}`; License: {RIME_CANTONESE_LICENSE}")
 
     # Word list with frequencies for the dictionary (ncj-dictbuild --corpus).
     data, _ = fetch(MCBOPOMOFO_URL, cache, "mcbopomofo/phrase.occ", MCBOPOMOFO_SHA)
@@ -473,8 +461,13 @@ def main():
               "National Development Council and other Taiwan government agencies; MozTW contributors;",
               "Wikinews contributors;",
               "Department of Justice, the Government of the Hong Kong Special Administrative Region (DATA.GOV.HK);",
-              "K. K. Luke and May L.Y. Wong (HKCanCor); Tatoeba contributors; CanCLID (rime-cantonese);",
+              "K. K. Luke and May L.Y. Wong (HKCanCor); Tatoeba contributors;",
               "Mengjuei Hsieh et al. (McBopomofo) and the libtabe authors.", ""]
+    # The place names of tools/prepare-places.py, if it has been run.
+    places_notes = os.path.join(args.out, "places-sources.md")
+    if os.path.exists(places_notes):
+        with open(places_notes, encoding="utf-8") as f:
+            notes.append(f.read().rstrip("\n"))
     with open(os.path.join(args.out, "SOURCES.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(notes) + "\n")
 

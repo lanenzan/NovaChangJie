@@ -36,7 +36,7 @@
     <PackagesDir Condition="'$(PackagesDir)'==''">$(MSBuildThisFileDirectory)..\..\build\settings-ui\packages\</PackagesDir>
     <!-- nova_engine.lib and nova_common.lib from the CMake build (build.ps1 builds them first). -->
     <NovaLibDir Condition="'$(NovaLibDir)'==''">$(MSBuildThisFileDirectory)..\..\build\x64\Release\</NovaLibDir>
-    <NovaVersion Condition="'$(NovaVersion)'==''">1.0.1</NovaVersion>
+    <NovaVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\VERSION').Trim())</NovaVersion>
     <OutDir>$(MSBuildThisFileDirectory)..\..\build\settings-ui\bin\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)..\..\build\settings-ui\obj\</IntDir>
     <GeneratedFilesDir>$(IntDir)Generated Files\</GeneratedFilesDir>
@@ -83,6 +83,10 @@
            with Windows, so no Visual C++ redistributable is needed. -->
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
     </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>NOVA_VERSION_MAJOR=$(NovaVersion.Split('.')[0]);NOVA_VERSION_MINOR=$(NovaVersion.Split('.')[1]);NOVA_VERSION_PATCH=$(NovaVersion.Split('.')[2]);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
     <Link>
       <IgnoreSpecificDefaultLibraries>libucrt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
       <AdditionalDependencies>ucrt.lib;$(NovaLibDir)nova_common.lib;$(NovaLibDir)nova_engine.lib;advapi32.lib;shell32.lib;ole32.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -93,6 +97,9 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <Manifest Include="app.manifest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="NovaChangJieSettingsUI.rc" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />

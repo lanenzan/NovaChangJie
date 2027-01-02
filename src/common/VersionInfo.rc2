@@ -1,0 +1,36 @@
+// Version resource (the Details tab of the file properties), shared by all
+// programs. Include it from a .rc file after defining NOVA_FILE_TYPE,
+// NOVA_FILE_NAME and NOVA_FILE_DESCRIPTION. The build defines
+// NOVA_VERSION_MAJOR, NOVA_VERSION_MINOR and NOVA_VERSION_PATCH from VERSION.
+#define NOVA_TEXT2(x) #x
+#define NOVA_TEXT(x) NOVA_TEXT2(x)
+#define NOVA_VERSION_TEXT NOVA_TEXT(NOVA_VERSION_MAJOR) "." NOVA_TEXT(NOVA_VERSION_MINOR) "." NOVA_TEXT(NOVA_VERSION_PATCH) ".0"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION NOVA_VERSION_MAJOR,NOVA_VERSION_MINOR,NOVA_VERSION_PATCH,0
+ PRODUCTVERSION NOVA_VERSION_MAJOR,NOVA_VERSION_MINOR,NOVA_VERSION_PATCH,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE NOVA_FILE_TYPE
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040404b0"
+        BEGIN
+            VALUE "CompanyName", "NovaChangJie contributors"
+            VALUE "FileDescription", NOVA_FILE_DESCRIPTION
+            VALUE "FileVersion", NOVA_VERSION_TEXT
+            VALUE "InternalName", NOVA_FILE_NAME
+            VALUE "LegalCopyright", "(c) 2026 NovaChangJie contributors, CC BY-NC-SA 4.0"
+            VALUE "OriginalFilename", NOVA_FILE_NAME
+            VALUE "ProductName", "Nova ChangJie"
+            VALUE "ProductVersion", NOVA_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x404, 1200
+    END
+END

@@ -29,7 +29,6 @@ constexpr size_t kMaxSlotWords = 40;  // Word choices listed at a slot.
 constexpr double kLearnedBonus = 3.0;  // Recently used words win close calls.
 constexpr double kLearnedPairBonus = 3.0;  // So do word pairs the user has typed.
 constexpr double kUserWordScore = -5.0;  // log P of a user word in 速成: like a very common word.
-constexpr double kNeuralWeight = 0.75;  // Neural log-probability added to the lattice score (tuned with ncj-eval).
 
 // Hard-coded rule: Cantonese characters that share a code with a common
 // written-Chinese character (冇 / 有). The word pair model learns from a lot
@@ -610,8 +609,9 @@ void Engine::Convert() {
         }
         std::vector<float> neural;
         if (scorer_->Score(texts, &neural) && neural.size() == texts.size()) {
+            const double weight = options_.quick ? options_.neuralWeightQuick : options_.neuralWeight;
             for (size_t k = 0; k < neural.size(); ++k) {
-                alternatives_[k].score += kNeuralWeight * neural[k];
+                alternatives_[k].score += weight * neural[k];
             }
             std::stable_sort(alternatives_.begin(), alternatives_.end(),
                              [](const Alternative& a, const Alternative& b) { return a.score > b.score; });
